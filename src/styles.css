@@ -860,6 +860,14 @@ button:disabled {
   cursor: pointer;
 }
 
+.project-about a {
+  color: #2e2a8c;
+}
+
+.project-about a:hover {
+  color: #1f1c66;
+}
+
 .dashboard-notices p {
   margin: 0 0 8px;
 }
