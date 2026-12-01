@@ -1,12 +1,56 @@
 package alerting
 
 import (
+	"html"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Dano-SanDog/good-morning-breach/internal/contentrights"
 )
+
+func TestAlertOriginAndGreeting(t *testing.T) {
+	hostname, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	story := Story{Title: "Security news", URL: "https://example.org/news", Risk: "High"}
+	for _, clock := range []struct {
+		now  time.Time
+		want string
+	}{
+		{time.Date(2026, 12, 1, 15, 30, 5, 0, time.UTC), "Dec 1, 2026 at 7:30am PST"},
+		{time.Date(2026, 7, 1, 14, 4, 5, 0, time.UTC), "Jul 1, 2026 at 7:04am PDT"},
+		{time.Date(2026, 12, 1, 21, 30, 5, 0, time.UTC), "Dec 1, 2026 at 1:30pm PST"},
+	} {
+		for _, stories := range [][]Story{nil, {story}} {
+			settings := Settings{TimeZone: "America/Los_Angeles", MinimumRisk: "Medium"}
+			message, err := Render(stories, settings, clock.now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			slack, err := RenderSlack(stories, settings, clock.now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := "This report was sent on " + clock.want + " by the " + hostname + " server."
+			for name, part := range map[string]string{
+				"email text": message.Text,
+				"email HTML": html.UnescapeString(message.HTML),
+				"Slack":      slack,
+			} {
+				if strings.Count(part, want) != 1 {
+					t.Errorf("%s must contain one sending timestamp and actual hostname", name)
+				}
+				if strings.Contains(part, "Good morning") || strings.Contains(part, "*Good Morning Breach*:") ||
+					strings.Contains(part, "Good Morning Breach: there") {
+					t.Errorf("%s still contains a redundant greeting", name)
+				}
+			}
+		}
+	}
+}
 
 func TestRenderProjectCredit(t *testing.T) {
 	story := Story{Title: "Security news", URL: "https://example.org/news", Risk: "High"}
