@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +11,156 @@ import (
 	"github.com/Dano-SanDog/good-morning-breach/internal/identity"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+func isolatedDatabaseEnvironment(t *testing.T) string {
+	t.Helper()
+	for _, key := range []string{
+		"PGPASSWORD", "PGSSLPASSWORD", "PGSERVICE", "PGSERVICEFILE", "PGPASSFILE", "PGSSLKEYLOGFILE",
+		"PGHOST", "PGPORT", "PGDATABASE", "PGUSER", "PGSSLMODE", "PGSSLKEY", "PGSSLCERT",
+		"PGSSLROOTCERT", "PGSSLCERTMODE", "PGOPTIONS", "PGTARGETSESSIONATTRS",
+	} {
+		t.Setenv(key, "")
+		if err := os.Unsetenv(key); err != nil {
+			t.Fatal(err)
+		}
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	return home
+}
+
+func TestLocalPoolPasswordFile(t *testing.T) {
+	for _, explicit := range []bool{false, true} {
+		t.Run(map[bool]string{false: "home", true: "PGPASSFILE"}[explicit], func(t *testing.T) {
+			home := isolatedDatabaseEnvironment(t)
+			path := filepath.Join(home, ".pgpass")
+			if explicit {
+				path = filepath.Join(home, "database-password")
+				t.Setenv("PGPASSFILE", path)
+			}
+			if err := os.WriteFile(path, []byte("127.0.0.1:5432:example:gb_app:fixture-password\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			config, err := parseLocalPoolConfig("host=127.0.0.1 user=gb_app dbname=example sslmode=disable")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if config.ConnConfig.Password != "fixture-password" {
+				t.Fatal("password-file credentials were not loaded")
+			}
+			if config.MaxConns != 5 {
+				t.Fatal("connection pool limit changed")
+			}
+		})
+	}
+}
+
+func TestLocalPoolRejectsPasswordSources(t *testing.T) {
+	isolatedDatabaseEnvironment(t)
+	for _, connection := range []string{
+		"postgres://gb_app:fixture-secret@127.0.0.1/example",
+		"postgres://gb_app@127.0.0.1/example?password=fixture-secret",
+		"postgres://gb_app@127.0.0.1/example?%70assword=fixture-secret",
+		"host=127.0.0.1 password='fixture-secret'",
+		"host=127.0.0.1 password=fixture-secret password=''",
+		"host=127.0.0.1 sslpassword=fixture-secret",
+		"host=127.0.0.1 service=fixture",
+		"host=127.0.0.1 servicefile=/missing/service service=fixture",
+		"host=127.0.0.1 passfile=/unvalidated/file",
+	} {
+		_, err := parseLocalPoolConfig(connection)
+		if err == nil {
+			t.Errorf("accepted a disallowed credential source")
+		} else if strings.Contains(err.Error(), "fixture-secret") {
+			t.Fatal("error disclosed a credential")
+		}
+	}
+	for _, key := range []string{"PGPASSWORD", "PGSSLPASSWORD", "PGSERVICE", "PGSERVICEFILE", "PGSSLKEYLOGFILE"} {
+		t.Run(key, func(t *testing.T) {
+			t.Setenv(key, "fixture-secret")
+			_, err := parseLocalPoolConfig("host=127.0.0.1 user=gb_app")
+			if err == nil || strings.Contains(err.Error(), "fixture-secret") {
+				t.Fatal("disallowed environment source was accepted or disclosed")
+			}
+		})
+	}
+}
+
+func TestLocalPoolRejectsUnprotectedPasswordFile(t *testing.T) {
+	home := isolatedDatabaseEnvironment(t)
+	path := filepath.Join(home, ".pgpass")
+	if err := os.WriteFile(path, []byte("*:*:*:*:fixture-password\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parseLocalPoolConfig("host=127.0.0.1"); err == nil {
+		t.Fatal("accepted a group/world-readable password file")
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(home, "missing"), path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parseLocalPoolConfig("host=127.0.0.1"); err == nil {
+		t.Fatal("accepted a symlink password file")
+	}
+}
+
+func TestLocalPoolHostsAndPeerAuthentication(t *testing.T) {
+	isolatedDatabaseEnvironment(t)
+	for _, connection := range []string{
+		"host=/var/run/postgresql user=gmb dbname=example",
+		"host=localhost,127.0.0.1,::1 user=gb_app dbname=example sslmode=disable",
+	} {
+		config, err := parseLocalPoolConfig(connection)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if config.ConnConfig.Password != "" {
+			t.Fatal("passwordless connection acquired a password")
+		}
+	}
+	for _, connection := range []string{
+		"host=db.example.com user=gb_app",
+		"host=127.0.0.1,192.168.1.1 user=gb_app sslmode=disable",
+		"postgres://gb_app@127.0.0.1,db.example.com/example?sslmode=disable",
+	} {
+		if _, err := parseLocalPoolConfig(connection); err == nil {
+			t.Fatal("accepted a non-local primary or fallback host")
+		}
+	}
+}
+
+func TestOpenLocalPoolWithPasswordFile(t *testing.T) {
+	connection := os.Getenv("GB_TEST_DATABASE_URL")
+	if connection == "" {
+		t.Skip("set GB_TEST_DATABASE_URL to a scratch PostgreSQL database using a password file")
+	}
+	config, err := parseLocalPoolConfig(connection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config.ConnConfig.Password == "" {
+		t.Skip("scratch PostgreSQL connection does not use a password file")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	pool, err := OpenLocalPool(ctx, connection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	var user string
+	if err := pool.QueryRow(ctx, "SELECT current_user").Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	if user != config.ConnConfig.User {
+		t.Fatal("connected as an unexpected database role")
+	}
+}
 
 func TestValidateLocalHost(t *testing.T) {
 	for _, host := range []string{"localhost", "127.0.0.1", "::1", "/tmp"} {
