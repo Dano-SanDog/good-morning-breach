@@ -4,7 +4,9 @@ This guide moves Good Morning Breach from a MacBook to an Ubuntu Server VM in Sy
 
 ## Read first: how you reach the app
 
-The server listens on `127.0.0.1:8443` only (hard-coded in `internal/httpserver/server.go`) and builds password-reset links as `https://localhost:8443`. So other LAN devices cannot open it directly. The supported path with no code change is an **SSH tunnel** from your Mac (step 9). Direct LAN access (a configurable bind address and public base URL) would need a code change and a SECURITY.md update; it is not covered here.
+The Ubuntu VM runs the application and all jobs; the Mac is only a browser/build machine. Direct trusted-home-LAN HTTPS is supported with **no SSH or VPN tunnel**. This guide uses `10.0.0.5` for the VM, port `8443`, and the optional name `gmb2027.local`. Substitute your VM's actual reserved private IP throughout.
+
+The application still defaults to loopback for existing installations. To enable direct access, explicitly configure `GB_LISTEN_ADDR=10.0.0.5:8443` and `GB_BASE_URL=https://10.0.0.5:8443`, install a matching private-CA certificate, and restrict inbound HTTPS to the trusted LAN subnet (steps 6 to 9). Password-reset links use `GB_BASE_URL`, not `localhost` or a browser-supplied Host header. Wildcard/public listeners and public DNS names are rejected. Do not expose this personal service to the internet.
 
 Alerts do not need a browser: the scheduler runs on the VM, so email and Slack work around the clock.
 
@@ -114,21 +116,36 @@ shred -u /tmp/data-key /tmp/smtp-password /tmp/gmb-final.dump
 
 Where the data key lives: Go's `os.UserConfigDir()` is `$HOME/.config` on Linux; with `HOME=/var/lib/gmb` that is the path above. The directory must be `0700` and the file `0600`, or the server refuses to start. `gb-migrate` re-applies the `gb_app` grants and refuses a database newer than the binary. (A fresh install instead: skip the dump and run `sudo -u gmb ... gb-bootstrap` after migrating.)
 
-## 6. TLS certificate
+## 6. Private trusted TLS certificate
 
-The certificate must cover only `localhost`, `127.0.0.1`, and `::1` (SC-002), and the key must be a `0600` file outside the repository. Because you reach the app through a tunnel to `localhost`, **reuse the Mac's mkcert certificate**; your Mac already trusts it.
+Use the existing operator-side `mkcert` installation and CA; do not download another tool or replace the CA during a routine update. This is a private home service, not a publicly trusted certificate. Issue a new **server** certificate covering the listening IP and the optional `.local` name. The CA private key must stay on the issuing machine, outside this repository, with mode `0600`; never copy it to the VM, iPad, or chat. Creating the certificate on the Mac does not run GMB there.
+
+On the Mac (choose a new directory if this one already contains certificates):
 
 ```sh
-# on the Mac
-scp "$HOME/.config/gmb-tls/localhost.pem" "$HOME/.config/gmb-tls/localhost-key.pem" YOU@VM_IP:/tmp/
-# on the VM
-sudo install -d -o gmb -g gmb -m 0700 /etc/gmb/tls
-sudo install -o gmb -g gmb -m 0600 /tmp/localhost-key.pem /etc/gmb/tls/
-sudo install -o gmb -g gmb -m 0644 /tmp/localhost.pem /etc/gmb/tls/
-shred -u /tmp/localhost-key.pem; rm /tmp/localhost.pem
+umask 077
+mkdir -p "$HOME/.config/gmb-tls/lan"
+chmod 0700 "$HOME/.config/gmb-tls/lan"
+mkcert -cert-file "$HOME/.config/gmb-tls/lan/gmb-lan.pem" \
+  -key-file "$HOME/.config/gmb-tls/lan/gmb-lan-key.pem" \
+  10.0.0.5 gmb2027.local localhost 127.0.0.1 ::1
+chmod 0600 "$HOME/.config/gmb-tls/lan/gmb-lan-key.pem"
+scp "$HOME/.config/gmb-tls/lan/gmb-lan.pem" \
+  "$HOME/.config/gmb-tls/lan/gmb-lan-key.pem" YOU@VM_IP:~/
 ```
 
-Do not expose the VM to the internet and do not buy certificates. Other devices need a code change (see "Read first").
+On the VM:
+
+```sh
+sudo install -d -o gmb -g gmb -m 0700 /etc/gmb/tls
+sudo install -o gmb -g gmb -m 0600 ~/gmb-lan-key.pem /etc/gmb/tls/gmb-lan-key.pem
+sudo install -o gmb -g gmb -m 0644 ~/gmb-lan.pem /etc/gmb/tls/gmb-lan.pem
+rm -- ~/gmb-lan-key.pem ~/gmb-lan.pem
+```
+
+Startup rejects expired/not-yet-valid certificates, CA certificates used as server certificates, client-only certificates, wildcard/public SANs, missing listener-IP or canonical-hostname coverage, and keys not owned by the service user with mode `0600`. Only the validated keypair is served; restart after renewal. Reserve the VM IP in DHCP so a renewal is not unexpectedly needed after an address change.
+
+**Trust on browser devices:** the Mac should already trust the existing issuing CA. For another Mac or an iPad, transfer only the public `rootCA.pem` from the directory printed by `mkcert -CAROOT`, through an owner-controlled channel such as AirDrop. Verify it is the CA you issued before trusting it. On iPadOS, install the downloaded profile in Settings, then enable it under Settings > General > About > Certificate Trust Settings. On another Mac, import the public CA into Keychain Access and explicitly trust it for SSL. Never transfer `rootCA-key.pem`, and never click through a browser certificate warning. Firefox may require its own CA trust configuration. [mkcert's official instructions](https://github.com/FiloSottile/mkcert#mobile-devices) cover these steps.
 
 ## 7. Configuration file and systemd units
 
@@ -136,8 +153,10 @@ Do not expose the VM to the internet and do not buy certificates. Other devices 
 
 ```sh
 sudo sh -c 'umask 077; cat > /etc/gmb/server.env' <<'EOT'
-GB_TLS_CERT_FILE=/etc/gmb/tls/localhost.pem
-GB_TLS_KEY_FILE=/etc/gmb/tls/localhost-key.pem
+GB_LISTEN_ADDR=10.0.0.5:8443
+GB_BASE_URL=https://10.0.0.5:8443
+GB_TLS_CERT_FILE=/etc/gmb/tls/gmb-lan.pem
+GB_TLS_KEY_FILE=/etc/gmb/tls/gmb-lan-key.pem
 GB_SMTP_HOST=smtp.gmail.com
 GB_SMTP_PORT=587
 GB_SMTP_TLS=starttls
@@ -146,6 +165,8 @@ GB_SMTP_PASSWORD_FILE=/etc/gmb/smtp-password
 EOT
 sudo chown gmb:gmb /etc/gmb/server.env
 ```
+
+For an **existing installation**, use `sudoedit /etc/gmb/server.env` to add or replace only those four network/TLS settings. Preserve the existing SMTP and other settings; do not overwrite the whole file with the example. Install the updated binary before enabling LAN settings, since old binaries ignore them. No database migration is needed for LAN access.
 
 Use a sender that differs from the account's sign-in (recipient) address: iCloud silently dropped mail sent from an iCloud address to itself, while Gmail (an App Password, which needs 2-Step Verification) delivered to iCloud correctly. Create the password file without leaving it in shell history or chat:
 
@@ -226,24 +247,34 @@ sudo -u gmb env $(sudo cat /etc/gmb/server.env | xargs) gb-smtptest -verify-only
 
 ## 8. Firewall (LAN only)
 
-The app listens on loopback only, so the only inbound service is SSH:
+Before changing a remotely managed firewall, keep the current SSH session open, inspect existing rules, and allow management SSH from the trusted subnet first. Determine the **actual** LAN subnet with `ip -o -4 addr show` and your router settings; do not guess `/24` from the IP address. This example assumes that you have confirmed `10.0.0.0/24`. Adapt both rules if your network differs.
 
 ```sh
+sudo ufw status verbose
 sudo ufw default deny incoming
 sudo ufw default allow outgoing
-sudo ufw allow from 192.168.1.0/24 to any port 22 proto tcp   # use your LAN subnet
+sudo ufw allow from 10.0.0.0/24 to any port 22 proto tcp
+sudo ufw allow from 10.0.0.0/24 to 10.0.0.5 port 8443 proto tcp
 sudo ufw enable
 ```
 
-Do not port-forward anything on your router to the VM. Also review the Synology firewall (DSM Control Panel > Security).
+Audit and remove any pre-existing broad allow rule for port 8443; adding a subnet rule does not narrow an earlier `allow 8443` rule. Do not port-forward anything on your router to the VM. Also review the Synology firewall (DSM Control Panel > Security). PostgreSQL stays on loopback; never open port 5432 to the LAN.
 
-## 9. Use it from the Mac
+## 9. Open GMB directly, without a tunnel
 
 ```sh
-ssh -N -L 8443:127.0.0.1:8443 YOU@VM_IP
+# on the VM after installing the binary, certificate, and configuration
+sudo systemctl restart gmb-server.service
+systemctl is-active gmb-server.service
+sudo ss -ltnp 'sport = :8443'
+sudo journalctl -u gmb-server.service -n 20 --no-pager -o cat
 ```
 
-Open https://localhost:8443. Stop your Mac's local server first or the port will be taken. Password-reset links (which point at `localhost:8443`) work only while the tunnel is open.
+The listener must show `10.0.0.5:8443`, not `0.0.0.0`, `[::]`, or `127.0.0.1`. On a trusted-CA browser device connected to the home LAN, open **https://10.0.0.5:8443**. Sign in with an admin account to see administrator controls; there is no separate admin URL. Confirm sign-in, sign-out, and a password-reset link on this origin. The Mac GMB server stays disabled.
+
+The certificate also covers **https://gmb2027.local:8443**, but a certificate does **not** create name resolution. The optional name must already resolve to `10.0.0.5` through your home network's mDNS setup. Verify it from the client before using it. Do not rename the Ubuntu machine or install a name-resolution service just to use the IP address. Until name resolution is confirmed, leave the canonical `GB_BASE_URL` as the IP so password-reset links work. Once the name works on every browser device, you may change the base URL to `https://gmb2027.local:8443` and restart; both the IP and hostname are covered by the certificate. Cookies are host-only, so changing between IP and hostname requires signing in again.
+
+If connection is refused, check the service/listener first. If it times out, check LAN routing and firewall rules. A certificate warning means the issuing CA is not trusted on that device, the name/IP does not match, or the certificate is invalid; fix the cause instead of bypassing verification.
 
 ## 10. Backups and restore test
 
@@ -287,7 +318,7 @@ sudo -u gmb dropdb good_morning_breach_restore
 1. Mac: server stopped, collection LaunchAgent unloaded (step 5), so two machines never send duplicate alerts. Do not restart either on the Mac afterwards.
 2. VM: database restored, `gb-migrate` run, data key and SMTP password in place with the right modes (steps 5 and 7).
 3. `systemctl status gmb-server gmb-collect.timer`; `journalctl -u gmb-server` shows a clean start and a collection check.
-4. Open the tunnel (step 9) and sign in; confirm stories, users, and alert settings arrived.
+4. Open the direct HTTPS address from a trusted home-LAN device (step 9), with no tunnel, and sign in; confirm stories, users, alert settings, and password-reset links work.
 5. Admin source-health panel: sources collecting; run `sudo systemctl start gmb-collect.service` once.
 6. Email: trigger a password reset to your own account, or set your alert time a few minutes ahead, and confirm the email arrives with the embedded logo.
 7. Slack: in Alert settings, replace nothing; re-save your own webhook to send a test message, and confirm the next alert reaches Slack (a failing decrypt means the data key was not copied correctly). Check the Slack alert shows the logo: it loads from `raw.githubusercontent.com` (`alerting.SlackLogoURL`), which works only while the repository is public and the file is on `main`.
