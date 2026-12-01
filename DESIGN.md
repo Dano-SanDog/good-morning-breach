@@ -278,8 +278,9 @@ All components are framework-neutral. Every interactive element has a 3 px ink f
 - **Admin warning:** a warning-container banner that names the failing source and how long it has been failing (FR-8.7).
 - **Empty state:** "No new stories at or above Medium since 07:00 yesterday. Change your minimum risk in Alert settings."
 - **Alert settings form:** time, time zone, days, channels, minimum risk, and an on/off switch shown as a labelled checkbox. A saved Slack webhook shows as "Slack webhook saved" with a "Replace" action.
+- **Project credits and About:** concise credits and the project tagline appear below the sign-in form and in the dashboard footer. The footer includes an expandable About section with project provenance, contributor roles, and links to the original and current repositories. Links use the primary and primary-hover colours.
 
-- **Email alert:** a single column up to 600 px wide, using these colour tokens and risk chips with the risk word. It uses system fonts only, because email clients don't load self-hosted fonts reliably. It contains no scripts and no remote images; its only image is the project logo (360 px PNG, shown at 300 px wide, alt text "Good Morning Breach"), embedded inline as a CID attachment so it needs no hosting. It always includes a plain-text part, which has no logo. *(delegated decision)*
+- **Email alert:** a single column up to 600 px wide, using these colour tokens and risk chips with the risk word. It uses system fonts only, because email clients don't load self-hosted fonts reliably. It contains no scripts and no remote images; its only image is the project logo (360 px PNG, shown at 300 px wide, alt text "Good Morning Breach"), embedded inline as a CID attachment so it needs no hosting. It always includes a plain-text part, which has no logo. Both parts include concise project credits and the tagline, separate from source notices. *(delegated decision)*
 
 ### Security-relevant interactions
 

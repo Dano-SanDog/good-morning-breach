@@ -3,6 +3,7 @@ import "./styles.css";
 import logo from "./assets/logo.png";
 import { CatalogAdmin } from "./CatalogAdmin";
 import { ReviewStories } from "./ReviewStories";
+import { About, ProjectCredit } from "./About";
 import { ConfirmDeleteDialog, IdleWarningDialog, RiskCountBar, formatInZone } from "./DashboardParts";
 
 type User = { email: string; role: "admin" | "user" };
@@ -926,6 +927,7 @@ export function App() {
               Forgot password?
             </button>
           </form>
+          <ProjectCredit />
         </section>
       </main>
     );
@@ -1305,6 +1307,8 @@ export function App() {
 export function DashboardNotices() {
   return (
     <footer className="dashboard-notices" aria-label="Required notices">
+      <ProjectCredit />
+      <About />
       <p>This product uses the NVD API but is not endorsed or certified by the NVD.</p>
       <p>
         © 2026 The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation.{" "}

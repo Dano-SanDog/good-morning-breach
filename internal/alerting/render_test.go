@@ -8,6 +8,31 @@ import (
 	"github.com/Dano-SanDog/good-morning-breach/internal/contentrights"
 )
 
+func TestRenderProjectCredit(t *testing.T) {
+	story := Story{Title: "Security news", URL: "https://example.org/news", Risk: "High"}
+	for _, stories := range [][]Story{nil, {story}} {
+		message, err := Render(stories, Settings{TimeZone: "UTC", MinimumRisk: "Medium"}, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, part := range []string{message.Text, message.HTML} {
+			for _, want := range []string{
+				"Community Inspired. Security Driven. AI Powered.",
+				"Concept: SD CyberCon workshop participants.",
+				"Templates and guidance: Jim Manico, Manicode Security.",
+				"Application development and maintenance: Dan Beaulieu (Dano-SanDog).",
+				"GitHub Copilot and Visual Studio Code.",
+				"Have I Been Pwned",
+				"CC BY-NC-SA 4.0",
+			} {
+				if strings.Count(part, want) != 1 {
+					t.Errorf("expected exactly one %q in rendered email part", want)
+				}
+			}
+		}
+	}
+}
+
 func TestRenderCVEsRelatedAndAttribution(t *testing.T) {
 	now := time.Date(2026, 11, 17, 12, 0, 0, 0, time.UTC)
 	story := Story{
