@@ -2,7 +2,20 @@
 
 # Good Morning Breach
 
+**Community Inspired. Security Driven. AI Powered.**
+
 A private, non-commercial morning cybersecurity news feed. Good Morning Breach collects security news from licensed open sources, categorizes and scores each story, tags it with MITRE ATT&CK techniques, and sends each user a morning alert. Logged-in users can also browse all stories on a dashboard.
+
+## Project attribution
+
+- **Original concept:** Crowdsourced by participants in a two-hour AI project development workshop at SD CyberCon, led by Jim Manico. Jim Manico was not the sole originator of the idea.
+- **Foundational templates and guidance:** Jim Manico of Manicode Security provided workshop instruction and foundational project templates covering application architecture, security requirements, project planning, and responsible and ethical data collection.
+- **Application development and maintenance:** Dan Beaulieu (Dano-SanDog) developed the functional application, including implementation, enhancements, technical decision-making, testing, troubleshooting, deployment, and ongoing maintenance.
+- **Development methodology:** AI-assisted software development using GitHub Copilot and Visual Studio Code.
+
+[Original upstream repository](https://github.com/Ahdoga/good-morning-breach) | [Current implementation](https://github.com/Dano-SanDog/good-morning-breach)
+
+See [ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md) and [AUTHORS.md](AUTHORS.md) for credits and roles. These credits do not change any third-party copyright notices or licensing terms.
 
 > **Status:** The application supports approved RSS and JSON sources, initial-admin setup, password-only sign-in, an authenticated stories dashboard with filters and administrator source-health warnings, administrator account management with an audit log, automatic retention of stories and delivery records, saved alert preferences, scheduled email and Slack alerts, password reset by email, and admin-editable categories and data sources. A local semantic engine assigns categories, risk, and sentiment, extracts CVE IDs, groups related stories by shared CVE, and adds ATT&CK tags from the pinned Enterprise bundle; email alerts show these. The core workflows are built; the hardening items under "Remaining work" are not. See [REQUIREMENTS.md](REQUIREMENTS.md) for the full, numbered requirements and [DESIGN.md](DESIGN.md) for the design system. This README is a summary; if the two disagree, REQUIREMENTS.md wins.
 

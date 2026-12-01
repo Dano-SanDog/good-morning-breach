@@ -839,6 +839,27 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 
+.project-credit {
+  margin-top: 24px;
+  color: #4e4a6b;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.project-credit p {
+  margin-bottom: 8px;
+}
+
+.project-about {
+  margin-block: 16px;
+}
+
+.project-about summary {
+  min-height: 44px;
+  padding-block: 12px;
+  cursor: pointer;
+}
+
 .dashboard-notices p {
   margin: 0 0 8px;
 }

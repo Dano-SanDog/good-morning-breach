@@ -115,6 +115,9 @@ var SourceNotices = []string{
 	"Summaries of SANS Internet Storm Center content are licensed CC BY-NC-SA 4.0, https://creativecommons.org/licenses/by-nc-sa/4.0/.",
 }
 
+const projectTagline = "Community Inspired. Security Driven. AI Powered."
+const projectCredit = "Concept: SD CyberCon workshop participants. Templates and guidance: Jim Manico, Manicode Security. Application development and maintenance: Dan Beaulieu (Dano-SanDog). AI-assisted development with GitHub Copilot and Visual Studio Code."
+
 var htmlTemplate = template.Must(template.New("alert").Parse(`<!doctype html>
 <html lang="en"><body style="margin:0;padding:16px;background:#EFEEF5;color:#1D1A3B;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5">
 <div style="max-width:600px;margin:0 auto;background:#FFFFFF;padding:16px">
@@ -134,6 +137,8 @@ var htmlTemplate = template.Must(template.New("alert").Parse(`<!doctype html>
 {{end}}</div>
 {{end}}{{range .Notices}}<p style="font-size:13px;color:#4E4A6B;margin:0 0 8px">{{.}}</p>
 {{end}}{{if .Techniques}}<p style="font-size:13px;color:#4E4A6B;margin:0">Technique tags: &copy; 2026 The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation.</p>{{end}}
+<p style="font-size:13px;color:#4E4A6B;margin:16px 0 8px"><strong>{{.ProjectTagline}}</strong></p>
+<p style="font-size:13px;color:#4E4A6B;margin:0">{{.ProjectCredit}}</p>
 </div></body></html>
 `))
 
@@ -232,14 +237,17 @@ func Render(stories []Story, settings Settings, now time.Time) (Message, error) 
 	}
 
 	text.WriteString("\n" + strings.Join(SourceNotices, "\n") + "\n")
+	text.WriteString("\n" + projectTagline + "\n" + projectCredit + "\n")
 
 	var body bytes.Buffer
 	if err := htmlTemplate.Execute(&body, struct {
-		Heading    string
-		Stories    []storyView
-		Techniques bool
-		Notices    []string
-	}{heading, views, anyTechniques, SourceNotices}); err != nil {
+		Heading        string
+		Stories        []storyView
+		Techniques     bool
+		Notices        []string
+		ProjectTagline string
+		ProjectCredit  string
+	}{heading, views, anyTechniques, SourceNotices, projectTagline, projectCredit}); err != nil {
 		return Message{}, fmt.Errorf("render alert HTML: %w", err)
 	}
 	return Message{Subject: subject, Text: text.String(), HTML: body.String(), LogoPNG: logoEmailPNG}, nil

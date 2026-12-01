@@ -4,11 +4,46 @@ import { expect, test } from "vitest";
 import { CatalogAdmin, hasLicenceRecord, parseCatalogCategories, parseCatalogSources, sourceRequestBody } from "./CatalogAdmin";
 import { IdleWarningDialog, RiskCountBar, formatInZone } from "./DashboardParts";
 import { parseReviewStories } from "./ReviewStories";
+import { About, ProjectCredit } from "./About";
 import { App, DashboardNotices, ExternalStoryLink, getSafeExternalURL, parseAlertSettings, parseChannelView, parseResetToken, parseSourceStatuses, parseStories, storyFilterQuery } from "./App";
 
 test("renders the application title", () => {
   const markup = renderToStaticMarkup(createElement(App));
   expect(markup).toContain("Good Morning Breach");
+});
+
+test("shared project credits recognize the community, framework, developer, and tools", () => {
+  const credit = renderToStaticMarkup(createElement(ProjectCredit));
+  const dashboard = renderToStaticMarkup(createElement(DashboardNotices));
+  for (const text of [
+    "Community Inspired. Security Driven. AI Powered.",
+    "Concept: SD CyberCon workshop participants.",
+    "Templates and guidance: Jim Manico, Manicode Security.",
+    "Application development and maintenance: Dan Beaulieu (Dano-SanDog).",
+    "GitHub Copilot and Visual Studio Code",
+  ]) {
+    expect(credit).toContain(text);
+    expect(dashboard).toContain(text);
+  }
+  expect(dashboard).toContain("About Good Morning Breach");
+  expect(dashboard).toContain("This product uses the NVD API");
+  expect(dashboard).toContain("© 2026 The MITRE Corporation");
+  expect(dashboard).toContain("Have I Been Pwned");
+});
+
+test("About explains provenance and retains both repository links", () => {
+  const markup = renderToStaticMarkup(createElement(About));
+  for (const text of [
+    "two-hour AI project development workshop at SD CyberCon",
+    "Jim Manico was not the sole originator",
+    "responsible and ethical data collection",
+    "technical decision-making, testing, troubleshooting, deployment, and ongoing maintenance",
+    'href="https://github.com/Ahdoga/good-morning-breach"',
+    'href="https://github.com/Dano-SanDog/good-morning-breach"',
+    'rel="noopener noreferrer"',
+  ]) {
+    expect(markup).toContain(text);
+  }
 });
 
 test("renders story titles as text and rejects unsafe external links", () => {
