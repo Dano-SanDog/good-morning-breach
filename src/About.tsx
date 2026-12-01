@@ -12,7 +12,7 @@ export function About() {
   return (
     <details className="project-about">
       <summary>About Good Morning Breach</summary>
-      <p>The concept was crowdsourced by participants attending a two-hour AI project development workshop at SD CyberCon, led by Jim Manico. Jim Manico was not the sole originator of the idea.</p>
+      <p>The concept was crowdsourced by participants attending a two-hour AI project development workshop at SD CyberCon, led by Jim Manico.</p>
       <p>Jim Manico of Manicode Security provided workshop instruction and foundational project templates covering application architecture, security requirements, project planning, and responsible and ethical data collection.</p>
       <p>Dan Beaulieu (Dano-SanDog) developed the functional application, including implementation, enhancements, technical decision-making, testing, troubleshooting, deployment, and ongoing maintenance.</p>
       <p>

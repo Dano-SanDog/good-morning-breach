@@ -8,7 +8,7 @@ A private, non-commercial morning cybersecurity news feed. Good Morning Breach c
 
 ## Project attribution
 
-- **Original concept:** Crowdsourced by participants in a two-hour AI project development workshop at SD CyberCon, led by Jim Manico. Jim Manico was not the sole originator of the idea.
+- **Original concept:** Crowdsourced by participants in a two-hour AI project development workshop at SD CyberCon, led by Jim Manico.
 - **Foundational templates and guidance:** Jim Manico of Manicode Security provided workshop instruction and foundational project templates covering application architecture, security requirements, project planning, and responsible and ethical data collection.
 - **Application development and maintenance:** Dan Beaulieu (Dano-SanDog) developed the functional application, including implementation, enhancements, technical decision-making, testing, troubleshooting, deployment, and ongoing maintenance.
 - **Development methodology:** AI-assisted software development using GitHub Copilot and Visual Studio Code.

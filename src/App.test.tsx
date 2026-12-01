@@ -35,7 +35,7 @@ test("About explains provenance and retains both repository links", () => {
   const markup = renderToStaticMarkup(createElement(About));
   for (const text of [
     "two-hour AI project development workshop at SD CyberCon",
-    "Jim Manico was not the sole originator",
+    "led by Jim Manico.",
     "responsible and ethical data collection",
     "technical decision-making, testing, troubleshooting, deployment, and ongoing maintenance",
     'href="https://github.com/Ahdoga/good-morning-breach"',

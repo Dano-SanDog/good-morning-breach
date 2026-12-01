@@ -4,7 +4,7 @@
 
 ## Community concept
 
-The Good Morning Breach concept was crowdsourced by participants attending a two-hour AI project development workshop at SD CyberCon, led by Jim Manico. The workshop community conceived the idea; Jim Manico was not its sole originator.
+The Good Morning Breach concept was crowdsourced by participants attending a two-hour AI project development workshop at SD CyberCon, led by Jim Manico.
 
 ## Foundational templates and guidance
 
