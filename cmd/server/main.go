@@ -48,8 +48,13 @@ func run() error {
 	if certFile == "" || keyFile == "" {
 		return errors.New("GB_TLS_CERT_FILE and GB_TLS_KEY_FILE are required")
 	}
-	if err := httpserver.ValidatePrivateKeyFile(keyFile); err != nil {
-		return fmt.Errorf("TLS private key permissions are invalid: %w", err)
+	network, err := httpserver.ParseNetworkConfig(os.Getenv("GB_LISTEN_ADDR"), os.Getenv("GB_BASE_URL"))
+	if err != nil {
+		return fmt.Errorf("configure HTTPS network: %w", err)
+	}
+	tlsConfig, err := network.TLSConfig(certFile, keyFile)
+	if err != nil {
+		return fmt.Errorf("configure HTTPS certificate: %w", err)
 	}
 
 	startupCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -107,14 +112,14 @@ func run() error {
 			}
 		}()
 		sender = smtpSender
-		identityService.EnablePasswordReset(identityStore, smtpSender, "https://localhost:8443")
+		identityService.EnablePasswordReset(identityStore, smtpSender, network.BaseURL)
 	} else if devMailDir := os.Getenv("GB_DEV_MAIL_DIR"); devMailDir != "" {
 		devMailer, err := alerting.NewFileMailer(devMailDir)
 		if err != nil {
 			return fmt.Errorf("configure dev mail sink: %w", err)
 		}
 		sender = devMailer
-		identityService.EnablePasswordReset(identityStore, devMailer, "https://localhost:8443")
+		identityService.EnablePasswordReset(identityStore, devMailer, network.BaseURL)
 		slog.Warn("GB_DEV_MAIL_DIR is set: password reset and alert messages are written to files, not emailed; development use only", "event", "password_reset", "outcome", "dev_mail_sink", "directory", devMailDir)
 	} else {
 		slog.Warn("GB_SMTP_HOST and GB_DEV_MAIL_DIR are not set; password reset is disabled", "event", "password_reset", "outcome", "disabled")
@@ -150,6 +155,8 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("configure HTTPS server: %w", err)
 	}
+	server.Addr = network.ListenAddress
+	server.TLSConfig = tlsConfig
 
 	collector, err := ingest.NewCollector(egress.NewHTTPClient(), storyStore)
 	if err != nil {
@@ -197,10 +204,10 @@ func run() error {
 		"outcome", "started",
 		"check_interval", collectionCheckInterval.String(),
 	)
-	slog.Info("starting local HTTPS server", "address", server.Addr)
+	slog.Info("starting HTTPS server", "address", server.Addr, "base_url", network.BaseURL)
 	serverErrors := make(chan error, 1)
 	go func() {
-		serverErrors <- server.ListenAndServeTLS(certFile, keyFile)
+		serverErrors <- server.ListenAndServeTLS("", "")
 	}()
 
 	select {
