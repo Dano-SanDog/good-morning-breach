@@ -80,6 +80,10 @@ sudo -u gmb sh -c 'umask 077; printf "127.0.0.1:5432:good_morning_breach:gb_app:
 
 (Typing the password on the command line leaves it in shell history; use `read -s` and expand a variable if you prefer.)
 
+The application accepts only a regular `0600` password file owned by the service user. With `HOME=/var/lib/gmb` in the unit, it reads `/var/lib/gmb/.pgpass`; `PGPASSFILE` can select another protected file. Do not set `PGPASSWORD`, `PGSSLPASSWORD`, `PGSERVICE`, or `PGSERVICEFILE`, or embed a password or service-file reference in `GB_DATABASE_URL`. Owner commands may still use local socket peer authentication without a password file.
+
+Older binaries incorrectly reject credentials loaded from `.pgpass` with "database passwords must not be supplied in the connection string or environment". If `psql` works with the protected file but the application reports this error, install a rebuilt binary containing the password-file fix (section 3). Do not weaken PostgreSQL authentication or move the password into the environment to work around it.
+
 ## 5. Move the data from the Mac
 
 On the Mac, stop the server and the collector, then dump (see README "Backup and restore"):
