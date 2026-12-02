@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Dano-SanDog/good-morning-breach/internal/contentrights"
+	xhtml "golang.org/x/net/html"
 )
 
 func TestAlertOriginAndGreeting(t *testing.T) {
@@ -165,6 +166,40 @@ func TestEmailCarriesInlineLogo(t *testing.T) {
 	}
 	if !strings.Contains(rendered.HTML, "cid:"+logoCID) || strings.Contains(rendered.Text, "cid:") || len(rendered.LogoPNG) == 0 {
 		t.Error("rendered alert must reference the inline logo only in HTML")
+	}
+}
+
+func TestEmailLogoUsesCenteredPresentationCell(t *testing.T) {
+	message, err := Render(nil, Settings{TimeZone: "UTC", MinimumRisk: "Medium"}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := xhtml.Parse(strings.NewReader(message.HTML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var image *xhtml.Node
+	var visit func(*xhtml.Node)
+	visit = func(node *xhtml.Node) {
+		if node.Type == xhtml.ElementNode && node.Data == "img" {
+			image = node
+		}
+		for child := node.FirstChild; child != nil; child = child.NextSibling {
+			visit(child)
+		}
+	}
+	visit(root)
+	if image == nil || image.Parent == nil || image.Parent.Data != "td" {
+		t.Fatal("email logo must be inside a table cell for email-client centering")
+	}
+	aligned := false
+	for _, attribute := range image.Parent.Attr {
+		if attribute.Key == "align" && attribute.Val == "center" {
+			aligned = true
+		}
+	}
+	if !aligned {
+		t.Fatal("email logo cell must use the center alignment attribute")
 	}
 }
 

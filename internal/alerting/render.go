@@ -135,7 +135,7 @@ func reportOrigin(now time.Time, location *time.Location) (string, error) {
 var htmlTemplate = template.Must(template.New("alert").Parse(`<!doctype html>
 <html lang="en"><body style="margin:0;padding:16px;background:#EFEEF5;color:#1D1A3B;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5">
 <div style="max-width:600px;margin:0 auto;background:#FFFFFF;padding:16px">
-<div style="text-align:center;margin:0 0 12px"><img src="cid:good-morning-breach-logo" width="300" alt="Good Morning Breach" style="display:block;width:300px;max-width:100%;height:auto;margin:0 auto;border:0"></div>
+<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0"><tr><td align="center" style="text-align:center;padding:0 0 12px"><img src="cid:good-morning-breach-logo" width="300" alt="Good Morning Breach" style="width:300px;max-width:100%;height:auto;border:0;vertical-align:middle"></td></tr></table>
 <p style="font-size:12px;text-align:right;margin:0 0 8px;color:#4E4A6B;overflow-wrap:anywhere">{{.Origin}}</p>
 <p style="margin:0 0 16px;color:#4E4A6B">{{.Heading}}</p>
 {{range .Stories}}<div style="border-left:6px solid {{.ChipColor}};padding:8px 12px;margin:0 0 16px;border-top:1px solid #D9D7E5">
