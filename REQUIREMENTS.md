@@ -79,6 +79,7 @@ Sources: the project notes and the requirements interview. In the interview, the
 - **FR-4.17** When a user saves a Slack webhook, the system MUST send a test message to it and tell the user if the test failed. *(delegated decision)*
 - **FR-4.18** When a delivery fails, the system MUST try again up to 3 times in 30 minutes. A failure on one channel MUST NOT stop delivery on the other channels. *(delegated decision)*
 - **FR-4.19** The system MUST record the result of each delivery attempt (user, channel, time, success or failure, cause). *(delegated decision)*
+- **FR-4.20** An admin MAY add, change, or remove up to three additional email addresses for their own morning alert. These addresses use the admin's schedule, minimum risk, and email-channel setting. Each address MUST have independent delivery attempts and retries; a failure MUST NOT prevent delivery to the admin or other addresses. Admins obtain recipients' permission before adding them. *(owner decision)*
 
 ### 5. Dashboard
 
@@ -149,7 +150,7 @@ Sources: the project notes and the requirements interview. In the interview, the
 ### 1. Use Constraints
 
 - **NFR-1.1** The system MUST be private, non-commercial, and for personal use only.
-- **NFR-1.2** The system MUST NOT sell, publish, or give collected content to persons outside the service.
+- **NFR-1.2** The system MUST NOT sell or publicly publish collected content. An admin MAY send their own alert to the additional private addresses in FR-4.20, subject to source licenses and recipient permission. *(Revised by owner decision.)*
 - **NFR-1.3** If the service becomes commercial, an admin MUST disable or license each source that permits only non-commercial use (SANS Internet Storm Center, Canadian Centre for Cyber Security). *(delegated decision, from research)*
 
 ### 2. Capacity and Timeliness

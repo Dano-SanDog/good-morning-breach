@@ -465,6 +465,7 @@ All retrieved 2026-11-13.
   - Every route except login and reset MUST require an authenticated session.
   - Admin routes MUST check the admin role in Identity.
   - Per-user settings MUST take the user ID from the session, never from the request.
+  - Additional alert email addresses MUST be managed only by an active admin for that admin's own account, with a maximum of three.
   - Denials MUST return 403 or 404 without revealing whether the target exists.
 - **Enforcement:** Identity, called by every handler (TB-1); a route-table test.
 - **Evidence:** FR-6.1, FR-6.2, FR-6.12, FR-6.13, FR-6.14, FR-8.1, FR-9.1; ARCHITECTURE.md TB-1, DR-2.
@@ -536,6 +537,7 @@ All retrieved 2026-11-13.
 - **Status:** ACTIVE
 - **Rule:**
   - Contact data MUST be read only by the Alerting and Identity (reset) paths.
+  - An admin MAY manage additional private alert addresses for their own account; those addresses MUST be used only for that account's alerts and removed when the account is deleted.
   - Retention MUST delete stories after 365 days and delivery records after 90 days.
 - **Enforcement:** Retention job; Collector; Identity.
 - **Evidence:** NFR-3.2, FR-10.1, FR-10.2, FR-9.5. This is a project decision.

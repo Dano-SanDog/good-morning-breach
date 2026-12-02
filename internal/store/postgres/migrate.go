@@ -91,6 +91,9 @@ var storyExcerptsMigration string
 //go:embed migrations/027_story_review.sql
 var storyReviewMigration string
 
+//go:embed migrations/028_additional_alert_emails.sql
+var additionalAlertEmailsMigration string
+
 const migrationLockID int64 = 0x47424d
 
 type migration struct {
@@ -126,6 +129,7 @@ var migrations = []migration{
 	{version: 25, sql: contentRightsMigration},
 	{version: 26, sql: storyExcerptsMigration},
 	{version: 27, sql: storyReviewMigration},
+	{version: 28, sql: additionalAlertEmailsMigration},
 }
 
 // checkSchemaNotNewer refuses a database migrated by a newer binary (fail closed).

@@ -16,8 +16,18 @@ import (
 type fakeContactStore struct {
 	record  alerting.ContactRecord
 	account int64
+	emails  [3]string
 }
 
+func (s *fakeContactStore) AdditionalEmails(_ context.Context, id int64) ([3]string, error) {
+	s.account = id
+	return s.emails, nil
+}
+func (s *fakeContactStore) SaveAdditionalEmails(_ context.Context, id int64, emails [3]string) error {
+	s.account = id
+	s.emails = emails
+	return nil
+}
 func (s *fakeContactStore) ReserveMessage(context.Context, int64, alerting.Quota, time.Time) (bool, error) {
 	return true, nil
 }
@@ -99,5 +109,21 @@ func TestAlertChannelEndpoints(t *testing.T) {
 	}
 	if store.account != 1 {
 		t.Errorf("account = %d; want session account 1", store.account)
+	}
+	if r := do(http.MethodGet, "/api/admin/additional-alert-emails", "", false, true); r.Code != http.StatusForbidden {
+		t.Errorf("user read additional emails = %d", r.Code)
+	}
+	if r := do(http.MethodPut, "/api/admin/additional-alert-emails", `{"emails":["x@example.org","",""]}`, true, true); r.Code != http.StatusForbidden {
+		t.Errorf("user save additional emails = %d", r.Code)
+	}
+	identityStore.role = "admin"
+	if r := do(http.MethodPut, "/api/admin/additional-alert-emails", `{"emails":["x@example.org","",""],"accountId":2}`, true, true); r.Code != http.StatusBadRequest {
+		t.Errorf("account ID injection = %d", r.Code)
+	}
+	if r := do(http.MethodPut, "/api/admin/additional-alert-emails", `{"emails":["x@example.org","",""]}`, true, true); r.Code != http.StatusNoContent || store.account != 1 {
+		t.Errorf("admin save = %d, account = %d", r.Code, store.account)
+	}
+	if r := do(http.MethodGet, "/api/admin/additional-alert-emails", "", false, true); r.Code != http.StatusOK || !strings.Contains(r.Body.String(), "x@example.org") {
+		t.Errorf("admin read = %d %s", r.Code, r.Body.String())
 	}
 }
