@@ -160,8 +160,16 @@ type fakeContactStore struct {
 	allow  bool
 	record ContactRecord
 	sealed []byte
+	emails [3]string
 }
 
+func (f *fakeContactStore) AdditionalEmails(context.Context, int64) ([3]string, error) {
+	return f.emails, nil
+}
+func (f *fakeContactStore) SaveAdditionalEmails(_ context.Context, _ int64, emails [3]string) error {
+	f.emails = emails
+	return nil
+}
 func (f *fakeContactStore) ReserveMessage(context.Context, int64, Quota, time.Time) (bool, error) {
 	return f.allow, nil
 }
@@ -188,9 +196,11 @@ func TestContactServiceRules(t *testing.T) {
 	if err := service.SaveChannels(ctx, 1, false, false); !errors.Is(err, ErrInvalidInput) {
 		t.Fatal("all channels off accepted")
 	}
+
 	if err := service.SaveChannels(ctx, 1, true, true); !errors.Is(err, ErrInvalidInput) {
 		t.Fatal("Slack enabled without a webhook")
 	}
+
 	if _, err := service.SaveSlackWebhook(ctx, 1, "https://example.org/services/x"); !errors.Is(err, ErrInvalidInput) {
 		t.Fatal("foreign webhook accepted")
 	}
@@ -209,5 +219,28 @@ func TestContactServiceRules(t *testing.T) {
 	store.allow = false
 	if _, err := service.SaveSlackWebhook(ctx, 1, testWebhook); !errors.Is(err, ErrRateLimited) {
 		t.Fatalf("test rate limit: %v", err)
+	}
+}
+
+func TestAdditionalEmailValidation(t *testing.T) {
+	var slackBody string
+	slack, box := slackFixture(t, 200, &slackBody)
+	store := &fakeContactStore{}
+	service, _ := NewContactService(store, box, slack)
+	for _, invalid := range [][3]string{
+		{"not an address"},
+		{"Name <person@example.org>"},
+		{"person@example.org\r\nBcc: other@example.org"},
+		{"person@example.org", "PERSON@example.org"},
+	} {
+		if err := service.SaveAdditionalEmails(context.Background(), 1, invalid); !errors.Is(err, ErrInvalidInput) {
+			t.Errorf("accepted invalid email set: %v", err)
+		}
+	}
+	if err := service.SaveAdditionalEmails(context.Background(), 1, [3]string{" person@example.org ", " ", ""}); err != nil {
+		t.Fatal(err)
+	}
+	if store.emails != [3]string{"person@example.org", "", ""} {
+		t.Fatalf("unexpected normalized addresses: %#v", store.emails)
 	}
 }

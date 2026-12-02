@@ -3,9 +3,12 @@ package alerting
 import (
 	"context"
 	"errors"
+	"maps"
 	"net"
 	"os"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -87,22 +90,38 @@ func TestRenderEscapesAndAttributes(t *testing.T) {
 }
 
 type fakeStore struct {
+	mu         sync.Mutex
 	recipients []Recipient
 	stories    []Story
 	successes  map[string]int
 	failures   map[string]int
 	causes     []string
 	since      time.Time
+	sinces     []time.Time
 	limits     []int
 }
 
-func (f *fakeStore) ListRecipients(context.Context) ([]Recipient, error) { return f.recipients, nil }
+func (f *fakeStore) ListRecipients(context.Context) ([]Recipient, error) {
+	recipients := append([]Recipient(nil), f.recipients...)
+	for i := range recipients {
+		recipients[i].States = maps.Clone(recipients[i].States)
+	}
+	return recipients, nil
+}
 func (f *fakeStore) StoriesForAlert(_ context.Context, _ []string, since, _ time.Time, limit int) ([]Story, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.since = since
+	f.sinces = append(f.sinces, since)
 	f.limits = append(f.limits, limit)
 	return f.stories, nil
 }
-func (f *fakeStore) RecordSuccess(_ context.Context, _ int64, channel string, slot, until, _ time.Time, _ int) error {
+func (*fakeStore) AdditionalEmailCurrent(context.Context, int64, int, string) (bool, error) {
+	return true, nil
+}
+func (f *fakeStore) RecordSuccess(_ context.Context, _ int64, channel, _ string, slot, until, _ time.Time, _ int) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.successes == nil {
 		f.successes = map[string]int{}
 	}
@@ -114,7 +133,9 @@ func (f *fakeStore) RecordSuccess(_ context.Context, _ int64, channel string, sl
 	r.States[channel] = State{LastSentSlotAt: &slot, LastAlertAt: &until}
 	return nil
 }
-func (f *fakeStore) RecordFailure(_ context.Context, _ int64, channel string, _ time.Time, _ time.Time, cause string) error {
+func (f *fakeStore) RecordFailure(_ context.Context, _ int64, channel, _ string, _ time.Time, _ time.Time, cause string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.failures == nil {
 		f.failures = map[string]int{}
 	}
@@ -124,15 +145,60 @@ func (f *fakeStore) RecordFailure(_ context.Context, _ int64, channel string, _ 
 }
 
 type fakeSender struct {
-	sent []string
-	err  error
+	sent    []string
+	err     error
+	message Message
 }
 
-func (f *fakeSender) Send(_ context.Context, to string, _ Message) error {
+type selectivelyFailingSender struct {
+	mu   sync.Mutex
+	sent []string
+}
+
+func (s *selectivelyFailingSender) Send(_ context.Context, to string, _ Message) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if to == "failed@example.org" {
+		return errors.New("provider response containing failed@example.org")
+	}
+	s.sent = append(s.sent, to)
+	return nil
+}
+
+func TestAdditionalEmailsFailIndependently(t *testing.T) {
+	now := time.Date(2026, 11, 17, 7, 1, 0, 0, time.UTC)
+	recipient := emailRecipient()
+	recipient.Contacts.AdditionalEmails = [3]string{"failed@example.org", "second@example.org", ""}
+	store := &fakeStore{recipients: []Recipient{recipient}}
+	sender := &selectivelyFailingSender{}
+	service, _ := NewService(store, NewEmailChannel(sender))
+	if err := service.RunOnce(context.Background(), now); err != nil {
+		t.Fatal(err)
+	}
+	if len(sender.sent) != 2 || !slices.Contains(sender.sent, "a@example.org") || !slices.Contains(sender.sent, "second@example.org") ||
+		store.failures["email_extra_1"] != 1 || store.successes["email"] != 1 ||
+		store.successes["email_extra_2"] != 1 {
+		t.Fatalf("sent %v; failures %v; successes %v", sender.sent, store.failures, store.successes)
+	}
+	if len(store.causes) != 1 || strings.Contains(store.causes[0], "failed@example.org") {
+		t.Fatalf("recipient exposed in failure cause: %v", store.causes)
+	}
+	if len(store.sinces) != 3 {
+		t.Fatalf("expected one story selection per recipient, got %d", len(store.sinces))
+	}
+	for _, since := range store.sinces {
+		if !since.Equal(now.Add(-firstAlertLookback)) {
+			t.Fatalf("initial recipient window differs: %v", since)
+		}
+	}
+}
+
+func (f *fakeSender) Send(_ context.Context, to string, message Message) error {
 	if f.err != nil {
 		return f.err
 	}
 	f.sent = append(f.sent, to)
+	f.message = message
 	return nil
 }
 
@@ -152,6 +218,7 @@ func TestRunOnceSendsOnceAndRecordsFailures(t *testing.T) {
 	if err := service.RunOnce(context.Background(), now); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := service.RunOnce(context.Background(), now.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
@@ -170,6 +237,79 @@ func TestRunOnceSendsOnceAndRecordsFailures(t *testing.T) {
 	}
 	if failing.failures["email"] != 1 || failing.successes["email"] != 0 {
 		t.Fatalf("failures %v successes %v", failing.failures, failing.successes)
+	}
+}
+
+func TestAlertUsesActualDeliveryTime(t *testing.T) {
+	scheduled := time.Date(2026, 11, 17, 7, 1, 0, 0, time.UTC)
+	store := &fakeStore{recipients: []Recipient{emailRecipient()}}
+	sender := &fakeSender{}
+	service, _ := NewService(store, NewEmailChannel(sender))
+	before, err := reportOrigin(time.Now(), time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.RunOnce(context.Background(), scheduled); err != nil {
+		t.Fatal(err)
+	}
+	after, err := reportOrigin(time.Now(), time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(sender.message.Text, before) && !strings.Contains(sender.message.Text, after) {
+		t.Fatal("alert did not use the actual delivery time")
+	}
+}
+
+type blockingChannel struct {
+	mu      sync.Mutex
+	active  int
+	peak    int
+	started chan struct{}
+	release chan struct{}
+}
+
+func (*blockingChannel) Name() string           { return "test" }
+func (*blockingChannel) Enabled(Recipient) bool { return true }
+func (*blockingChannel) StoryLimit() int        { return MaxStories }
+func (c *blockingChannel) Deliver(_ context.Context, _ Recipient, _ []Story, _ time.Time) error {
+	c.mu.Lock()
+	c.active++
+	c.peak = max(c.peak, c.active)
+	c.mu.Unlock()
+	c.started <- struct{}{}
+	<-c.release
+	c.mu.Lock()
+	c.active--
+	c.mu.Unlock()
+	return nil
+}
+
+func TestAlertDeliveryWorkerLimit(t *testing.T) {
+	now := time.Date(2026, 11, 17, 7, 1, 0, 0, time.UTC)
+	store := &fakeStore{recipients: make([]Recipient, deliveryWorkers+1)}
+	for i := range store.recipients {
+		store.recipients[i] = emailRecipient()
+		store.recipients[i].AccountID = int64(i + 1)
+	}
+	channel := &blockingChannel{started: make(chan struct{}, deliveryWorkers+1), release: make(chan struct{})}
+	service, _ := NewService(store, channel)
+	done := make(chan error, 1)
+	go func() { done <- service.RunOnce(context.Background(), now) }()
+	for range deliveryWorkers {
+		select {
+		case <-channel.started:
+		case <-time.After(5 * time.Second):
+			close(channel.release)
+			t.Fatal("delivery workers did not start")
+		}
+	}
+	close(channel.release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if channel.peak != deliveryWorkers {
+		t.Fatalf("peak workers = %d, want %d", channel.peak, deliveryWorkers)
 	}
 }
 

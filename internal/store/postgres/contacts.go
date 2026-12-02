@@ -4,11 +4,110 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/Dano-SanDog/good-morning-breach/internal/alerting"
 	"github.com/jackc/pgx/v5"
 )
+
+func (s *AlertStore) AdditionalEmails(ctx context.Context, accountID int64) ([3]string, error) {
+	queryCtx, cancel := databaseContext(ctx)
+	defer cancel()
+	rows, err := s.pool.Query(queryCtx, `SELECT slot, email FROM additional_alert_emails
+		WHERE account_id = $1 ORDER BY slot`, accountID)
+	if err != nil {
+		return [3]string{}, fmt.Errorf("query additional alert emails: %w", err)
+	}
+	defer rows.Close()
+	var emails [3]string
+	for rows.Next() {
+		var slot int
+		var email string
+		if err := rows.Scan(&slot, &email); err != nil {
+			return [3]string{}, fmt.Errorf("scan additional alert email: %w", err)
+		}
+		emails[slot-1] = email
+	}
+	if err := rows.Err(); err != nil {
+		return [3]string{}, fmt.Errorf("read additional alert emails: %w", err)
+	}
+	return emails, nil
+}
+
+func (s *AlertStore) SaveAdditionalEmails(ctx context.Context, accountID int64, emails [3]string) error {
+	queryCtx, cancel := databaseContext(ctx)
+	defer cancel()
+	tx, err := s.pool.Begin(queryCtx)
+	if err != nil {
+		return fmt.Errorf("begin additional alert email update: %w", err)
+	}
+	defer rollback(tx)
+	if err := requireActiveAdmin(queryCtx, tx, accountID); err != nil {
+		return err
+	}
+	var primaryEmail string
+	if err := tx.QueryRow(queryCtx, `SELECT email FROM accounts WHERE id = $1`, accountID).Scan(&primaryEmail); err != nil {
+		return fmt.Errorf("read account for additional alert emails: %w", err)
+	}
+	for _, email := range emails {
+		if email != "" && strings.EqualFold(email, primaryEmail) {
+			return alerting.ErrInvalidInput
+		}
+	}
+	rows, err := tx.Query(queryCtx, `SELECT slot, email FROM additional_alert_emails WHERE account_id = $1`, accountID)
+	if err != nil {
+		return fmt.Errorf("query additional alert emails: %w", err)
+	}
+	var previous [3]string
+	for rows.Next() {
+		var slot int
+		var email string
+		if err := rows.Scan(&slot, &email); err != nil {
+			rows.Close()
+			return fmt.Errorf("scan additional alert email: %w", err)
+		}
+		previous[slot-1] = email
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return fmt.Errorf("read additional alert emails: %w", err)
+	}
+	rows.Close()
+	if previous == emails {
+		return tx.Commit(queryCtx)
+	}
+	if _, err := tx.Exec(queryCtx, `DELETE FROM additional_alert_emails WHERE account_id = $1`, accountID); err != nil {
+		return fmt.Errorf("replace additional alert emails: %w", err)
+	}
+	for i, email := range emails {
+		if email != "" {
+			if _, err := tx.Exec(queryCtx, `INSERT INTO additional_alert_emails (account_id, slot, email)
+				VALUES ($1, $2, $3)`, accountID, i+1, email); err != nil {
+				return errors.New("save additional alert email")
+			}
+		}
+		if email == previous[i] {
+			continue
+		}
+		channel := fmt.Sprintf("email_extra_%d", i+1)
+		if _, err := tx.Exec(queryCtx, `INSERT INTO alert_channel_state
+			(account_id, channel, last_sent_slot_at, last_alert_at, retry_slot_at, retry_attempts, last_attempt_at)
+			VALUES ($1, $2,
+				(SELECT last_sent_slot_at FROM alert_channel_state WHERE account_id = $1 AND channel = 'email'),
+				(SELECT last_alert_at FROM alert_channel_state WHERE account_id = $1 AND channel = 'email'),
+				NULL, 0, NULL)
+			ON CONFLICT (account_id, channel) DO UPDATE SET
+				last_sent_slot_at = EXCLUDED.last_sent_slot_at, last_alert_at = EXCLUDED.last_alert_at,
+				retry_slot_at = NULL, retry_attempts = 0, last_attempt_at = NULL`, accountID, channel); err != nil {
+			return fmt.Errorf("reset additional alert email state: %w", err)
+		}
+	}
+	if err := insertAdminAudit(queryCtx, tx, accountID, accountID, "additional_alert_emails_updated", []byte(`{}`)); err != nil {
+		return err
+	}
+	return tx.Commit(queryCtx)
+}
 
 // GetContacts returns the channel state of one account. An account without a
 // row uses email only.

@@ -442,7 +442,9 @@ button:disabled {
 
 .alert-settings summary,
 .source-health summary,
-.story-filters summary {
+.story-filters summary,
+.admin-panel > summary,
+.stories-section > summary {
   min-height: 44px;
   padding: 10px 0;
   color: #2e2a8c;
@@ -616,11 +618,21 @@ button:disabled {
   background: #fff;
 }
 
+details.admin-panel {
+  margin: 20px 0;
+  padding: 16px;
+  border-radius: 0;
+}
+
 .admin-panel h2 {
   font-size: 24px;
 }
 
 .admin-panel .dashboard-heading {
+  margin-bottom: 16px;
+}
+
+details.admin-panel > p {
   margin-bottom: 16px;
 }
 
