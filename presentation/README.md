@@ -30,6 +30,24 @@ The tools are not part of the application, and Python is used only here.
 2. Run `python presentation/tools/chart.py` to redraw `assets/growth-chart.png` from `tools/history.csv`.
 3. Run `python presentation/tools/build.py` to write the deck. It reads `presentation/assets/` and the current logo in `src/assets/`.
 
-A milestone slide shows an app screenshot when `assets/snap-<sha>-dash.png` exists. Otherwise its bullets span the full slide.
+A milestone slide shows an app screenshot from `assets/snap-<sha>-dash-stories.png`, then `-dash.png`, then `-signin.png`, whichever exists first.
+
+## Screenshots of the old versions
+
+`assets/snap-<sha>-*.png` (1440 × 900) were taken by building and running each snapshot commit against its own empty database. Other views (sign-in, settings, admin, and email) are there for extra slides. Each slide's speaker notes name the screenshots for that snapshot.
+
+- **Stories are samples.** Most stories are titled "Sample: …" and link to example.org. Real GitHub Advisory Database items appear from `fdfa993` onward.
+- **Sample excerpts.** At `65249bc` and `4fce60d`, three stories were given short sample excerpts so the excerpt feature shows. One of them was approved.
+- **Emails are rendered previews, not real sends.**
+  - There is no email image for `e2d7fe0`, because that commit had no email alerts yet.
+  - The `d1c441e` email is the same as the `fdfa993` email.
+  - The "sent by" line in the `4fce60d` email shows the hostname of the build machine.
+- **The `e2d7fe0` logo shows as broken.** That commit's Content Security Policy blocked the inlined logo, so the screenshot shows how it looked then.
+- **Changes made only to run the old versions:**
+  - The breached-password check was stubbed out.
+  - Two-factor codes were turned off at `e2d7fe0` and `fdfa993`.
+  - A local proxy forwarded plain HTTP to the app over HTTPS.
+
+None of these changes are in this repository.
 
 `tools/history.csv` holds per-commit counts: lines of Go and TypeScript (`wc -l`), migrations, test files, and total files.

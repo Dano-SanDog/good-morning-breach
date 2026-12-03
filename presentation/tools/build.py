@@ -204,14 +204,14 @@ MS = [
 ]
 for sha, title, when, feeds, items, foot in MS:
     s = page(title, f"{when} \u2022 commit {sha}")
-    shot = next((f"{A}/snap-{sha}-{n}.png" for n in ("dash", "signin") if os.path.exists(f"{A}/snap-{sha}-{n}.png")), None)
+    shot = next((f"{A}/snap-{sha}-{n}.png" for n in ("dash-stories", "dash", "signin") if os.path.exists(f"{A}/snap-{sha}-{n}.png")), None)
     if shot:
         picture(s, shot, Inches(0.6), Inches(1.2), Inches(6.3), Inches(4.35))
         bx = Inches(7.15)
         bw = Inches(5.6)
     else:
         bx, bw = Inches(0.7), Inches(12)
-    bullets(s, bx, Inches(1.15), bw, Inches(3.6), items, size=15)
+    bullets(s, bx, Inches(1.15), bw, Inches(3.6), items, size=14 if shot else 15)
     text(s, bx, Inches(4.75), bw, Inches(0.85), [[(foot, {"italic": True, "color": IND})]], size=14)
     statbar(s, sha, feeds)
     timeline(s, sha)
