@@ -53,6 +53,25 @@ func TestCCCSAtomFeedMigrationAvoidsRedirects(t *testing.T) {
 	}
 }
 
+func TestNYDFSMigrationSeedsHeadlinesOnlySource(t *testing.T) {
+	sql := nydfsIndustryLettersMigration
+	for _, want := range []string{
+		"'nydfs-industry-letters'",
+		"https://www.dfs.ny.gov/industry_guidance/industry_letters",
+		"https://www.dfs.ny.gov/disclaimer",
+		"'headline_link'",
+		"'nydfs_industry_letters_html'",
+		"true",
+	} {
+		if !strings.Contains(sql, want) {
+			t.Errorf("migration missing %q", want)
+		}
+	}
+	if strings.Contains(sql, "http://") || strings.Contains(sql, "'system_summary'") {
+		t.Error("migration must use HTTPS and prohibit modified content")
+	}
+}
+
 func TestSchemaNewerThanBinaryIsRefused(t *testing.T) {
 	known := migrations[len(migrations)-1].version
 	if err := checkSchemaNotNewer(known); err != nil {

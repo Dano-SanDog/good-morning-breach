@@ -132,6 +132,16 @@ func (c *Collector) collectSource(parentCtx context.Context, source Source) (Res
 		if failure != "" {
 			return fail(failure)
 		}
+	case FormatNYDFSLetters:
+		body, failure := c.fetchURL(ctx, source.Address, "text/html", "text/html")
+		if failure != "" {
+			return fail(failure)
+		}
+		var ok bool
+		items, received, skipped, ok = parseNYDFSIndustryLetters(body)
+		if !ok {
+			return fail("industry letters page is invalid")
+		}
 	case FormatCISAKEV, FormatGitHubAdvisories, FormatNVD, FormatHIBPBreaches:
 		address := source.Address
 		if source.Format == FormatNVD {
