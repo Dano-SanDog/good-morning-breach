@@ -28,6 +28,7 @@ const (
 	FormatNVD              Format = "nvd_json"
 	FormatHIBPBreaches     Format = "hibp_breaches_json"
 	FormatHackerNews       Format = "hacker_news_json"
+	FormatNYDFSLetters     Format = "nydfs_industry_letters_html"
 )
 
 type Source struct {
@@ -63,7 +64,7 @@ func (s Source) Validate() error {
 		return errors.New("source poll interval must be positive")
 	}
 	switch s.Format {
-	case FormatRSS, FormatCISAKEV, FormatGitHubAdvisories, FormatNVD, FormatHIBPBreaches, FormatHackerNews:
+	case FormatRSS, FormatCISAKEV, FormatGitHubAdvisories, FormatNVD, FormatHIBPBreaches, FormatHackerNews, FormatNYDFSLetters:
 	default:
 		return errors.New("source format is invalid")
 	}
