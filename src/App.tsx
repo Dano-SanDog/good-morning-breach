@@ -3,6 +3,7 @@ import "./styles.css";
 import logo from "./assets/logo.png";
 import { CatalogAdmin } from "./CatalogAdmin";
 import { ReviewStories } from "./ReviewStories";
+import { About, ProjectCredit } from "./About";
 import { ConfirmDeleteDialog, IdleWarningDialog, RiskCountBar, formatInZone } from "./DashboardParts";
 
 type User = { email: string; role: "admin" | "user" };
@@ -397,6 +398,7 @@ export function App() {
   const [deleteTyped, setDeleteTyped] = useState("");
   const sendActivityRef = useRef<(force?: boolean) => void>(() => undefined);
   const [channels, setChannels] = useState<ChannelView | null>(null);
+  const [additionalEmails, setAdditionalEmails] = useState<string[] | null>(null);
   const [webhookInput, setWebhookInput] = useState("");
   const [replacingWebhook, setReplacingWebhook] = useState(false);
   const [channelNotice, setChannelNotice] = useState("");
@@ -451,6 +453,17 @@ export function App() {
     setChannels(view);
   }, []);
 
+  const loadAdditionalEmails = useCallback(async () => {
+    const response = await fetch("/api/admin/additional-alert-emails", { credentials: "same-origin" });
+    if (!response.ok) throw new Error(await responseError(response));
+    const value: unknown = await response.json();
+    if (!isRecord(value) || !Array.isArray(value.emails) || value.emails.length !== 3 ||
+        !value.emails.every((email: unknown) => typeof email === "string")) {
+      throw new Error("The server returned invalid additional email settings.");
+    }
+    setAdditionalEmails(value.emails);
+  }, []);
+
   const loadAlertSettings = useCallback(async () => {
     const response = await fetch("/api/alert-settings", { credentials: "same-origin" });
     if (!response.ok) throw new Error(await responseError(response));
@@ -488,14 +501,14 @@ export function App() {
         setFilterDraft(emptyFilters);
         const requests: Promise<void>[] = [loadStories(emptyFilters, 0), loadAlertSettings(), loadChannels()];
         if (signedInUser.role === "admin") {
-          requests.push(loadAdminData(), loadSourceStatuses());
+          requests.push(loadAdminData(), loadSourceStatuses(), loadAdditionalEmails());
         }
         await Promise.all(requests);
       } catch (error) {
         setMessage(error instanceof Error ? error.message : "Could not load dashboard data.");
       }
     },
-    [loadAdminData, loadAlertSettings, loadChannels, loadSourceStatuses, loadStories],
+    [loadAdminData, loadAdditionalEmails, loadAlertSettings, loadChannels, loadSourceStatuses, loadStories],
   );
 
   useEffect(() => {
@@ -679,6 +692,7 @@ export function App() {
       setAlertSettings(null);
       setAlertSaved(false);
       setChannels(null);
+      setAdditionalEmails(null);
       setWebhookInput("");
       setView("signin");
     } catch (error) {
@@ -730,6 +744,16 @@ export function App() {
       return isRecord(result) && result.testFailed === true
         ? "Slack webhook saved, but the test message failed. Check the webhook and try again."
         : "Slack webhook saved. A test message was sent.";
+    });
+  }
+
+  function handleSaveAdditionalEmails(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!additionalEmails) return;
+    void channelAction("Saving addresses…", async () => {
+      await postChannel("/api/admin/additional-alert-emails", "PUT", { emails: additionalEmails });
+      await loadAdditionalEmails();
+      return "Additional email addresses saved.";
     });
   }
 
@@ -926,6 +950,7 @@ export function App() {
               Forgot password?
             </button>
           </form>
+          <ProjectCredit />
         </section>
       </main>
     );
@@ -1013,6 +1038,25 @@ export function App() {
                 onChange={(event) => saveChannelFlags({ slackEnabled: event.target.checked })} /> Slack</label>
               {!channels.slackWebhookSaved && <p className="muted">Save a Slack webhook below to turn on Slack.</p>}
 
+              {user?.role === "admin" && additionalEmails && (
+                <form onSubmit={handleSaveAdditionalEmails}>
+                  <h3>Additional email recipients</h3>
+                  <p>These private addresses receive your alert using your schedule and risk settings. Email must be enabled. Add addresses only with the recipients' permission.</p>
+                  {additionalEmails.map((email, index) => (
+                    <label key={index}>Additional email {index + 1}
+                      <input type="email" maxLength={254} value={email} onChange={(event) => {
+                        const next = [...additionalEmails];
+                        next[index] = event.target.value;
+                        setAdditionalEmails(next);
+                      }} />
+                    </label>
+                  ))}
+                  <button type="submit" className="secondary-button" disabled={channelBusy !== ""}>
+                    {channelBusy === "Saving addresses…" ? "Saving…" : "Save email addresses"}
+                  </button>
+                </form>
+              )}
+
               {channels.slackWebhookSaved && !replacingWebhook ? (
                 <p>Slack webhook saved. <button type="button" className="secondary-button" onClick={() => setReplacingWebhook(true)}>Replace</button></p>
               ) : (
@@ -1061,124 +1105,10 @@ export function App() {
             }}>Remove dates: {appliedFilters.start}–{appliedFilters.end} ×</button>}
           </div>
         )}
-        {stories.length === 0 ? (
-          <section className="empty-state" aria-live="polite">
-            <h2>No matching stories</h2>
-            <p>Change the filters or check for new stories.</p>
-          </section>
-        ) : (
-          <ol className="story-ledger">
-            {stories.map((story) => (
-              <li className={`story-row risk-${story.risk.toLowerCase()}`} key={story.id}>
-                <span className="story-spine" aria-hidden="true" />
-                <div className="story-content">
-                  <ExternalStoryLink story={story} />
-                  <div className="story-analysis">
-                    <span className={`risk-chip risk-${story.risk.toLowerCase()}`}>Risk: {story.risk}</span>
-                    <span className="sentiment-label">Tone: {story.sentiment}</span>
-                    {story.categories.map((category) => (
-                      <span className="tag-chip" key={category}>{category}</span>
-                    ))}
-                    {story.attackTechniques.map((technique) => (
-                      <a className="tag-chip attack-chip" href={technique.url} key={technique.id} target="_blank" rel="noopener noreferrer">
-                        <span className="attack-id">{technique.id}</span>: {technique.name} ({technique.tactics.join(", ")})
-                      </a>
-                    ))}
-                    {story.cves.map((cve) => (
-                      <span className="tag-chip attack-id" key={cve}>{cve}</span>
-                    ))}
-                  </div>
-                  {story.excerpt && <p className="story-summary">{story.excerpt}</p>}
-                  {story.related.length > 0 && (
-                    <details className="story-related">
-                      <summary>Related: {story.related[0]?.cve}</summary>
-                      <ul>
-                        {story.related.map((related) => {
-                          const relatedUrl = getSafeExternalURL(related.url);
-                          return (
-                            <li key={related.id}>
-                              {relatedUrl ? (
-                                <><a href={relatedUrl.href} target="_blank" rel="noopener noreferrer">{related.title}</a> <span className="story-domain">{relatedUrl.hostname}</span></>
-                              ) : (
-                                related.title
-                              )}
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </details>
-                  )}
-                  <dl className="story-metadata">
-                    <div>
-                      <dt>Source</dt>
-                      <dd>{story.sources.join(", ")}</dd>
-                    </div>
-                    <div>
-                      <dt>Published</dt>
-                      <dd>
-                        {story.publishedAt
-                          ? formatInZone(story.publishedAt, alertSettings?.timeZone, { dateStyle: "medium", timeStyle: "short" })
-                          : "Time unavailable"}
-                      </dd>
-                    </div>
-                  </dl>
-                  {story.attributions.length > 0 && (
-                    <div className="story-attributions">
-                      {story.attributions.map((attribution) => (
-                        <p key={attribution}>{attribution}</p>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ol>
-        )}
-        {(storyOffset > 0 || hasMoreStories) && <nav className="story-pagination" aria-label="Story pages">
-          <button type="button" className="table-button" disabled={busy || storyOffset === 0} onClick={() => void applyStoryFilters(appliedFilters, Math.max(0, storyOffset - 100))}>Previous</button>
-          <span>Page {Math.floor(storyOffset / 100) + 1}</span>
-          <button type="button" className="table-button" disabled={busy || !hasMoreStories} onClick={() => void applyStoryFilters(appliedFilters, storyOffset + 100)}>Next</button>
-        </nav>}
         {user?.role === "admin" && (
-          <section className="source-health" aria-labelledby="source-health-heading">
-            <h2 id="source-health-heading">Source health</h2>
-            {sourceStatuses?.filter((source) => source.warning).map((source) => (
-              <p className="source-warning" role="alert" key={source.id}>
-                <strong>Warning: {source.name}</strong> has had no successful collection since failures began{" "}
-                {source.failingSince ? `${Math.floor((Date.now() - Date.parse(source.failingSince)) / 3_600_000)} hours ago` : "at least 24 hours ago"}.
-              </p>
-            ))}
-            <details>
-              <summary>View source collection status</summary>
-              {sourceStatuses === null ? <p className="muted">Source health is not available.</p> : sourceStatuses.length === 0 ? <p className="muted">No sources available.</p> : (
-                <div className="admin-table-scroll">
-                  <table className="admin-table">
-                    <thead><tr><th scope="col">Source</th><th scope="col">Status</th><th scope="col">Last success</th><th scope="col">Last failure</th><th scope="col">Failure cause</th></tr></thead>
-                    <tbody>
-                      {sourceStatuses.map((source) => (
-                        <tr key={source.id}>
-                          <th scope="row">{source.name}</th>
-                          <td>{source.enabled ? "Enabled" : "Disabled"}</td>
-                          <td>{formatStatusTime(source.lastSuccessAt)}</td>
-                          <td>{formatStatusTime(source.lastFailureAt)}</td>
-                          <td>{source.lastFailureCause || "None"}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </details>
-          </section>
-        )}
-        {user?.role === "admin" && (
-          <section className="admin-panel" aria-labelledby="accounts-heading">
-            <div className="dashboard-heading">
-              <div>
-                <h2 id="accounts-heading">Account management</h2>
-                <p className="muted">Create accounts, manage access, and review administrator actions.</p>
-              </div>
-            </div>
+          <details className="admin-panel">
+            <summary>Account management</summary>
+            <p className="muted">Create accounts, manage access, and review administrator actions.</p>
             <form className="account-create-form" onSubmit={handleCreateAccount}>
               <label>
                 Email address
@@ -1292,6 +1222,119 @@ export function App() {
                 ))}
               </ol>
             )}
+          </details>
+        )}
+        <details className="stories-section" open>
+          <summary>Stories</summary>
+        {stories.length === 0 ? (
+          <section className="empty-state" aria-live="polite">
+            <h2>No matching stories</h2>
+            <p>Change the filters or check for new stories.</p>
+          </section>
+        ) : (
+          <ol className="story-ledger">
+            {stories.map((story) => (
+              <li className={`story-row risk-${story.risk.toLowerCase()}`} key={story.id}>
+                <span className="story-spine" aria-hidden="true" />
+                <div className="story-content">
+                  <ExternalStoryLink story={story} />
+                  <div className="story-analysis">
+                    <span className={`risk-chip risk-${story.risk.toLowerCase()}`}>Risk: {story.risk}</span>
+                    <span className="sentiment-label">Tone: {story.sentiment}</span>
+                    {story.categories.map((category) => (
+                      <span className="tag-chip" key={category}>{category}</span>
+                    ))}
+                    {story.attackTechniques.map((technique) => (
+                      <a className="tag-chip attack-chip" href={technique.url} key={technique.id} target="_blank" rel="noopener noreferrer">
+                        <span className="attack-id">{technique.id}</span>: {technique.name} ({technique.tactics.join(", ")})
+                      </a>
+                    ))}
+                    {story.cves.map((cve) => (
+                      <span className="tag-chip attack-id" key={cve}>{cve}</span>
+                    ))}
+                  </div>
+                  {story.excerpt && <p className="story-summary">{story.excerpt}</p>}
+                  {story.related.length > 0 && (
+                    <details className="story-related">
+                      <summary>Related: {story.related[0]?.cve}</summary>
+                      <ul>
+                        {story.related.map((related) => {
+                          const relatedUrl = getSafeExternalURL(related.url);
+                          return (
+                            <li key={related.id}>
+                              {relatedUrl ? (
+                                <><a href={relatedUrl.href} target="_blank" rel="noopener noreferrer">{related.title}</a> <span className="story-domain">{relatedUrl.hostname}</span></>
+                              ) : (
+                                related.title
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </details>
+                  )}
+                  <dl className="story-metadata">
+                    <div>
+                      <dt>Source</dt>
+                      <dd>{story.sources.join(", ")}</dd>
+                    </div>
+                    <div>
+                      <dt>Published</dt>
+                      <dd>
+                        {story.publishedAt
+                          ? formatInZone(story.publishedAt, alertSettings?.timeZone, { dateStyle: "medium", timeStyle: "short" })
+                          : "Time unavailable"}
+                      </dd>
+                    </div>
+                  </dl>
+                  {story.attributions.length > 0 && (
+                    <div className="story-attributions">
+                      {story.attributions.map((attribution) => (
+                        <p key={attribution}>{attribution}</p>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
+        {(storyOffset > 0 || hasMoreStories) && <nav className="story-pagination" aria-label="Story pages">
+          <button type="button" className="table-button" disabled={busy || storyOffset === 0} onClick={() => void applyStoryFilters(appliedFilters, Math.max(0, storyOffset - 100))}>Previous</button>
+          <span>Page {Math.floor(storyOffset / 100) + 1}</span>
+          <button type="button" className="table-button" disabled={busy || !hasMoreStories} onClick={() => void applyStoryFilters(appliedFilters, storyOffset + 100)}>Next</button>
+        </nav>}
+        </details>
+        {user?.role === "admin" && (
+          <section className="source-health" aria-labelledby="source-health-heading">
+            <h2 id="source-health-heading">Source health</h2>
+            {sourceStatuses?.filter((source) => source.warning).map((source) => (
+              <p className="source-warning" role="alert" key={source.id}>
+                <strong>Warning: {source.name}</strong> has had no successful collection since failures began{" "}
+                {source.failingSince ? `${Math.floor((Date.now() - Date.parse(source.failingSince)) / 3_600_000)} hours ago` : "at least 24 hours ago"}.
+              </p>
+            ))}
+            <details>
+              <summary>View source collection status</summary>
+              {sourceStatuses === null ? <p className="muted">Source health is not available.</p> : sourceStatuses.length === 0 ? <p className="muted">No sources available.</p> : (
+                <div className="admin-table-scroll">
+                  <table className="admin-table">
+                    <thead><tr><th scope="col">Source</th><th scope="col">Status</th><th scope="col">Last success</th><th scope="col">Last failure</th><th scope="col">Failure cause</th></tr></thead>
+                    <tbody>
+                      {sourceStatuses.map((source) => (
+                        <tr key={source.id}>
+                          <th scope="row">{source.name}</th>
+                          <td>{source.enabled ? "Enabled" : "Disabled"}</td>
+                          <td>{formatStatusTime(source.lastSuccessAt)}</td>
+                          <td>{formatStatusTime(source.lastFailureAt)}</td>
+                          <td>{source.lastFailureCause || "None"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </details>
           </section>
         )}
         {user?.role === "admin" && <CatalogAdmin onChanged={() => void loadSourceStatuses().catch(() => undefined)} />}
@@ -1305,6 +1348,8 @@ export function App() {
 export function DashboardNotices() {
   return (
     <footer className="dashboard-notices" aria-label="Required notices">
+      <ProjectCredit />
+      <About />
       <p>This product uses the NVD API but is not endorsed or certified by the NVD.</p>
       <p>
         © 2026 The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation.{" "}

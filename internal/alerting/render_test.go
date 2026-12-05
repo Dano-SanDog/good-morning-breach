@@ -1,12 +1,82 @@
 package alerting
 
 import (
+	"html"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Dano-SanDog/good-morning-breach/internal/contentrights"
+	xhtml "golang.org/x/net/html"
 )
+
+func TestAlertOriginAndGreeting(t *testing.T) {
+	hostname, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	story := Story{Title: "Security news", URL: "https://example.org/news", Risk: "High"}
+	for _, clock := range []struct {
+		now  time.Time
+		want string
+	}{
+		{time.Date(2026, 12, 1, 15, 30, 5, 0, time.UTC), "Dec 1, 2026 at 7:30am PST"},
+		{time.Date(2026, 7, 1, 14, 4, 5, 0, time.UTC), "Jul 1, 2026 at 7:04am PDT"},
+		{time.Date(2026, 12, 1, 21, 30, 5, 0, time.UTC), "Dec 1, 2026 at 1:30pm PST"},
+	} {
+		for _, stories := range [][]Story{nil, {story}} {
+			settings := Settings{TimeZone: "America/Los_Angeles", MinimumRisk: "Medium"}
+			message, err := Render(stories, settings, clock.now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			slack, err := RenderSlack(stories, settings, clock.now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := "This report was sent on " + clock.want + " by the " + hostname + " server."
+			for name, part := range map[string]string{
+				"email text": message.Text,
+				"email HTML": html.UnescapeString(message.HTML),
+				"Slack":      slack,
+			} {
+				if strings.Count(part, want) != 1 {
+					t.Errorf("%s must contain one sending timestamp and actual hostname", name)
+				}
+				if strings.Contains(part, "Good morning") || strings.Contains(part, "*Good Morning Breach*:") ||
+					strings.Contains(part, "Good Morning Breach: there") {
+					t.Errorf("%s still contains a redundant greeting", name)
+				}
+			}
+		}
+	}
+}
+
+func TestRenderProjectCredit(t *testing.T) {
+	story := Story{Title: "Security news", URL: "https://example.org/news", Risk: "High"}
+	for _, stories := range [][]Story{nil, {story}} {
+		message, err := Render(stories, Settings{TimeZone: "UTC", MinimumRisk: "Medium"}, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, part := range []string{message.Text, message.HTML} {
+			for _, want := range []string{
+				"Community Inspired. Security Driven. AI Powered.",
+				"Concept: SD CyberCon workshop participants.",
+				"Templates and guidance: Jim Manico, Manicode Security.",
+				"Application development and maintenance: Dan Beaulieu (Dano-SanDog).",
+				"GitHub Copilot and Visual Studio Code.",
+				"Have I Been Pwned",
+				"CC BY-NC-SA 4.0",
+			} {
+				if strings.Count(part, want) != 1 {
+					t.Errorf("expected exactly one %q in rendered email part", want)
+				}
+			}
+		}
+	}
+}
 
 func TestRenderCVEsRelatedAndAttribution(t *testing.T) {
 	now := time.Date(2026, 11, 17, 12, 0, 0, 0, time.UTC)
@@ -96,6 +166,40 @@ func TestEmailCarriesInlineLogo(t *testing.T) {
 	}
 	if !strings.Contains(rendered.HTML, "cid:"+logoCID) || strings.Contains(rendered.Text, "cid:") || len(rendered.LogoPNG) == 0 {
 		t.Error("rendered alert must reference the inline logo only in HTML")
+	}
+}
+
+func TestEmailLogoUsesCenteredPresentationCell(t *testing.T) {
+	message, err := Render(nil, Settings{TimeZone: "UTC", MinimumRisk: "Medium"}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := xhtml.Parse(strings.NewReader(message.HTML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var image *xhtml.Node
+	var visit func(*xhtml.Node)
+	visit = func(node *xhtml.Node) {
+		if node.Type == xhtml.ElementNode && node.Data == "img" {
+			image = node
+		}
+		for child := node.FirstChild; child != nil; child = child.NextSibling {
+			visit(child)
+		}
+	}
+	visit(root)
+	if image == nil || image.Parent == nil || image.Parent.Data != "td" {
+		t.Fatal("email logo must be inside a table cell for email-client centering")
+	}
+	aligned := false
+	for _, attribute := range image.Parent.Attr {
+		if attribute.Key == "align" && attribute.Val == "center" {
+			aligned = true
+		}
+	}
+	if !aligned {
+		t.Fatal("email logo cell must use the center alignment attribute")
 	}
 }
 

@@ -3,12 +3,16 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/Dano-SanDog/good-morning-breach/internal/alerting"
 	"github.com/Dano-SanDog/good-morning-breach/internal/analyzer"
 	"github.com/Dano-SanDog/good-morning-breach/internal/contentrights"
+	"github.com/Dano-SanDog/good-morning-breach/internal/identity"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -26,7 +30,16 @@ func (s *AlertStore) ListRecipients(ctx context.Context) ([]alerting.Recipient, 
 	rows, err := s.pool.Query(queryCtx, `SELECT accounts.id, accounts.email,
 		settings.alert_time, settings.time_zone, settings.days, settings.minimum_risk,
 		COALESCE(channels.email_enabled, true), COALESCE(channels.slack_enabled, false),
-		channels.slack_webhook_sealed
+		channels.slack_webhook_sealed,
+		CASE WHEN accounts.role = 'admin' THEN
+			COALESCE((SELECT email FROM additional_alert_emails WHERE account_id = accounts.id AND slot = 1), '')
+			ELSE '' END,
+		CASE WHEN accounts.role = 'admin' THEN
+			COALESCE((SELECT email FROM additional_alert_emails WHERE account_id = accounts.id AND slot = 2), '')
+			ELSE '' END,
+		CASE WHEN accounts.role = 'admin' THEN
+			COALESCE((SELECT email FROM additional_alert_emails WHERE account_id = accounts.id AND slot = 3), '')
+			ELSE '' END
 		FROM alert_settings AS settings
 		JOIN accounts ON accounts.id = settings.account_id
 		LEFT JOIN alert_channel_settings AS channels ON channels.account_id = accounts.id
@@ -43,7 +56,8 @@ func (s *AlertStore) ListRecipients(ctx context.Context) ([]alerting.Recipient, 
 		c := &r.Contacts
 		if err := rows.Scan(&r.AccountID, &r.Email,
 			&r.Settings.Time, &r.Settings.TimeZone, &r.Settings.Days, &r.Settings.MinimumRisk,
-			&c.EmailEnabled, &c.SlackEnabled, &c.SlackWebhookSealed); err != nil {
+			&c.EmailEnabled, &c.SlackEnabled, &c.SlackWebhookSealed,
+			&c.AdditionalEmails[0], &c.AdditionalEmails[1], &c.AdditionalEmails[2]); err != nil {
 			return nil, fmt.Errorf("scan alert recipient: %w", err)
 		}
 		index[r.AccountID] = len(recipients)
@@ -208,7 +222,49 @@ func (s *AlertStore) attachRelated(ctx context.Context, stories []alerting.Story
 	return nil
 }
 
-func (s *AlertStore) RecordSuccess(ctx context.Context, accountID int64, channel string, slot, until, attemptedAt time.Time, stories int) error {
+func (s *AlertStore) AdditionalEmailCurrent(ctx context.Context, accountID int64, slot int, address string) (bool, error) {
+	queryCtx, cancel := databaseContext(ctx)
+	defer cancel()
+	var current bool
+	if err := s.pool.QueryRow(queryCtx, `SELECT EXISTS (
+		SELECT 1 FROM additional_alert_emails AS extra JOIN accounts ON accounts.id = extra.account_id
+		JOIN alert_settings AS settings ON settings.account_id = accounts.id
+		LEFT JOIN alert_channel_settings AS channels ON channels.account_id = accounts.id
+		WHERE extra.account_id = $1 AND extra.slot = $2 AND extra.email = $3
+			AND accounts.role = 'admin' AND accounts.enabled AND settings.enabled
+			AND COALESCE(channels.email_enabled, true)
+	)`, accountID, slot, address).Scan(&current); err != nil {
+		return false, fmt.Errorf("check additional alert email: %w", err)
+	}
+	return current, nil
+}
+
+func lockAdditionalEmail(ctx context.Context, tx pgx.Tx, accountID int64, channel, address string) error {
+	if !strings.HasPrefix(channel, "email_extra_") {
+		return nil
+	}
+	if address == "" {
+		return alerting.ErrAdditionalEmailChanged
+	}
+	if err := requireActiveAdmin(ctx, tx, accountID); err != nil {
+		if errors.Is(err, identity.ErrAdminRequired) {
+			return alerting.ErrAdditionalEmailChanged
+		}
+		return err
+	}
+	var exists bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM additional_alert_emails
+		WHERE account_id = $1 AND 'email_extra_' || slot::text = $2 AND email = $3)`,
+		accountID, channel, address).Scan(&exists); err != nil {
+		return fmt.Errorf("verify additional alert email: %w", err)
+	}
+	if !exists {
+		return alerting.ErrAdditionalEmailChanged
+	}
+	return nil
+}
+
+func (s *AlertStore) RecordSuccess(ctx context.Context, accountID int64, channel, additionalAddress string, slot, until, attemptedAt time.Time, stories int) error {
 	queryCtx, cancel := databaseContext(ctx)
 	defer cancel()
 	tx, err := s.pool.Begin(queryCtx)
@@ -216,6 +272,9 @@ func (s *AlertStore) RecordSuccess(ctx context.Context, accountID int64, channel
 		return fmt.Errorf("begin alert success record: %w", err)
 	}
 	defer rollback(tx)
+	if err := lockAdditionalEmail(queryCtx, tx, accountID, channel, additionalAddress); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(queryCtx, `INSERT INTO alert_channel_state
 		(account_id, channel, last_sent_slot_at, last_alert_at, retry_slot_at, retry_attempts, last_attempt_at)
 		VALUES ($1, $5, $2, $3, NULL, 0, $4)
@@ -232,7 +291,7 @@ func (s *AlertStore) RecordSuccess(ctx context.Context, accountID int64, channel
 	return tx.Commit(queryCtx)
 }
 
-func (s *AlertStore) RecordFailure(ctx context.Context, accountID int64, channel string, slot, attemptedAt time.Time, cause string) error {
+func (s *AlertStore) RecordFailure(ctx context.Context, accountID int64, channel, additionalAddress string, slot, attemptedAt time.Time, cause string) error {
 	queryCtx, cancel := databaseContext(ctx)
 	defer cancel()
 	if len(cause) > 500 {
@@ -243,6 +302,9 @@ func (s *AlertStore) RecordFailure(ctx context.Context, accountID int64, channel
 		return fmt.Errorf("begin alert failure record: %w", err)
 	}
 	defer rollback(tx)
+	if err := lockAdditionalEmail(queryCtx, tx, accountID, channel, additionalAddress); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(queryCtx, `INSERT INTO alert_channel_state
 		(account_id, channel, retry_slot_at, retry_attempts, last_attempt_at)
 		VALUES ($1, $4, $2, 1, $3)

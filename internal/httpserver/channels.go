@@ -19,6 +19,56 @@ func registerChannelRoutes(router *gin.Engine, service *identity.Service, contac
 	router.GET("/api/alert-channels", h.view)
 	router.PUT("/api/alert-channels", requireCSRF(), h.save)
 	router.POST("/api/alert-channels/slack", requireCSRF(), h.saveSlack)
+	router.GET("/api/admin/additional-alert-emails", h.additionalEmails)
+	router.PUT("/api/admin/additional-alert-emails", requireCSRF(), h.saveAdditionalEmails)
+}
+
+func (h *channelHandlers) adminAccount(c *gin.Context) (int64, bool) {
+	token, _ := c.Cookie(sessionCookieName)
+	user, err := h.identity.RequireAdmin(c.Request.Context(), token)
+	if err != nil {
+		if !writeAdminError(c, err) {
+			writeInternalError(c, err)
+		}
+		return 0, false
+	}
+	return user.AccountID, true
+}
+
+func (h *channelHandlers) additionalEmails(c *gin.Context) {
+	id, ok := h.adminAccount(c)
+	if !ok {
+		return
+	}
+	emails, err := h.contacts.AdditionalEmails(c.Request.Context(), id)
+	if err != nil {
+		writeChannelError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"emails": emails})
+}
+
+func (h *channelHandlers) saveAdditionalEmails(c *gin.Context) {
+	id, ok := h.adminAccount(c)
+	if !ok {
+		return
+	}
+	var request struct {
+		Emails []string `json:"emails"`
+	}
+	if err := decodeStrictJSON(c, &request); err != nil || len(request.Emails) != 3 {
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "Provide three email slots."})
+		return
+	}
+	emails := [3]string{request.Emails[0], request.Emails[1], request.Emails[2]}
+	if err := h.contacts.SaveAdditionalEmails(c.Request.Context(), id, emails); err != nil {
+		if writeAdminError(c, err) {
+			return
+		}
+		writeChannelError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
 }
 
 // account takes the account ID from the session only, never from the request

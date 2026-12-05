@@ -15,7 +15,7 @@ This file owns the secure-coding rules. `REQUIREMENTS.md` owns WHAT the system d
 - PostgreSQL 18.x via `github.com/jackc/pgx/v5` v5.13.0; RSS parsing via `github.com/mmcdole/gofeed` v1.5.0; password hashing via `golang.org/x/crypto` v0.59.0; hidden terminal input via `golang.org/x/term` v0.48.0
 - React + React DOM 19.3.x; TypeScript 7.0.x; Vite 8.3.x; Node.js 26.x LTS (build machine only); npm; Vitest
 - Outbound: SMTP (owner's mail account, provider UNKNOWN), Slack incoming webhooks, HIBP Pwned Passwords range API v3, collection sources (FR-1.14), MITRE ATT&CK STIX bundle (data file)
-- Deployment: one machine, server on localhost only with a local TLS certificate, one Go process, local PostgreSQL (AQ-1, AQ-2)
+- Deployment: one Ubuntu VM, loopback by default or explicitly configured trusted-home-LAN HTTPS with a private-CA certificate, one Go process, local PostgreSQL (AQ-1 revised by owner 2026-12-01; AQ-2)
 
 Rules for PROPOSED components apply only while those components stay in the stack.
 
@@ -27,11 +27,11 @@ Rules for PROPOSED components apply only while those components stay in the stac
 - *Prototype pollution:* applies only to the React client, which handles untrusted keys such as category and source names. Go server: not applicable, because Go structs and maps have no prototype chain. Node at runtime: not applicable.
 - *Unsafe code execution:* applicable. This covers `dangerouslySetInnerHTML`, `eval`, `text/template` for HTML, Go `unsafe`, `os/exec`, and `reflect`-driven deserialization.
 - *File uploads, OAuth/OIDC, JWT/self-contained tokens, WebRTC, public APIs, CORS for third parties:* not applicable. No requirement includes them, and the design uses server-side sessions.
-- *Inbound webhooks (Slack signatures):* not applicable. ARCHITECTURE.md says there are no inbound connections from outside the machine.
+- *Inbound webhooks (Slack signatures):* not applicable. Home-LAN browsers may connect, but there are no inbound provider webhooks.
 - *LLM or AI-specific controls:* not applicable. The Analyzer uses local rules only (AQ-3).
 
 **Gaps and conflicts:**
-- FR-6.6 sets a 12-character minimum. NIST SP 800-63B-4 allows 8 when the password is used with MFA and requires 15 when it is the only factor. The owner removed the TOTP factor (FR-6.5), so the password is now the only factor and NIST asks for 15. FR-6.6 keeps 12, which is below that guidance. **Residual risk, accepted by the owner:** password-only sign-in, with email password reset as the sole recovery path. Compensating controls kept: HIBP breach check (fail closed), Argon2id, 5-failures-in-15-minutes lockout, uniform failure message, hashed server-side sessions with 30-minute idle and 8-hour absolute timeouts, session rotation, reset-link rate limits, CSRF, and loopback-only HTTPS.
+- FR-6.6 sets a 12-character minimum. NIST SP 800-63B-4 allows 8 when the password is used with MFA and requires 15 when it is the only factor. The owner removed the TOTP factor (FR-6.5), so the password is now the only factor and NIST asks for 15. FR-6.6 keeps 12, which is below that guidance. **Residual risk, accepted by the owner:** password-only sign-in, with email password reset as the sole recovery path. Compensating controls kept: HIBP breach check (fail closed), Argon2id, 5-failures-in-15-minutes lockout, uniform failure message, hashed server-side sessions with 30-minute idle and 8-hour absolute timeouts, session rotation, reset-link rate limits, CSRF, and HTTPS restricted to loopback or the trusted home LAN. On 2026-12-01 the owner explicitly approved direct home-network access with a private trusted certificate, without a tunnel; this does not authorize internet exposure.
 - These gaps were resolved by delegated decision (former OD-001 to OD-008):
   - absolute session timeout (FR-6.10 sets only an idle timeout): SC-061
   - secrets at rest: SC-071
@@ -84,26 +84,26 @@ All retrieved 2026-11-13.
 
 ### Transport, server limits, and headers
 
-**SC-001 — HTTPS only on localhost**
+**SC-001 — HTTPS restricted to loopback or the trusted home LAN**
 - **Status:** ACTIVE
-- **Rule:** The server MUST listen only on a loopback address with TLS, and MUST NOT serve plain HTTP.
+- **Rule:** The server MUST default to loopback-only TLS and MUST NOT serve plain HTTP. Direct home-LAN access requires explicit `GB_LISTEN_ADDR` (a specific RFC 1918 IPv4 or unique-local IPv6 address and nonzero port) and `GB_BASE_URL` (an HTTPS origin with the listening IP or a `.local` hostname on the same port). Wildcard, unspecified, link-local, and public listeners MUST be rejected. The operator MUST restrict inbound HTTPS to the actual trusted LAN subnet with a firewall and MUST NOT configure router port forwarding or internet/reverse-proxy exposure. PostgreSQL MUST remain loopback-only. Password-reset links MUST use the validated canonical URL, never request-supplied Host or forwarded headers.
 - **Enforcement:** `http.Server` setup in the HTTP API.
-- **Evidence:** NFR-3.1; ARCHITECTURE.md AQ-1; S-15 (HTTPS). Loopback-only binding is a project decision (AQ-1).
-- **Verification:** A connection to the machine's LAN IP is refused. An `http://` request gets no response. `https://localhost` succeeds.
+- **Evidence:** NFR-3.1; ARCHITECTURE.md AQ-1; S-15 (HTTPS). Direct home-network access with no tunnel was explicitly requested by the owner on 2026-12-01.
+- **Verification:** Without network settings, only loopback is bound. Explicit LAN settings accept trusted HTTPS on that interface; wildcard/public binding, HTTP base URLs, inconsistent IPs/ports, credentials, paths, query strings, and fragments are rejected. Unauthenticated and non-admin access remain denied by the existing handlers. An off-LAN firewall probe is refused. Password-reset links contain the configured URL.
 
 **SC-002 — TLS configuration**
 - **Status:** ACTIVE
 - **Rule:**
   - The server and every outbound client MUST set `tls.Config.MinVersion` to at least `tls.VersionTLS12` explicitly, and MUST NOT set `InsecureSkipVerify`.
-  - The localhost certificate MUST be issued by a local certificate authority that the owner's OS trust store trusts. It MUST cover only `localhost`, `127.0.0.1`, and `::1`.
+  - The server certificate MUST be issued by a private certificate authority trusted by each browser device. It MUST cover the configured listener IP and canonical URL hostname; its SANs MAY contain only loopback/private IP addresses, `localhost`, and `.local` hostnames. Wildcards and public names/addresses MUST be rejected. Startup MUST reject expired, not-yet-valid, CA, or client-only certificates, and MUST serve the same validated keypair. Restart after certificate renewal.
   - The CA private key and the server key MUST be `0600` files outside the repository. Users MUST NOT be asked to click through certificate warnings. *(delegated decision)*
 - **Enforcement:** The shared TLS config used by the HTTP API and all outbound clients; install steps.
 - **Evidence:** NFR-3.1; S-15. Setting the version explicitly and the certificate approach are project decisions.
 - **Verification:**
   - A TLS 1.1 client handshake fails.
   - A code search finds no `InsecureSkipVerify: true`.
-  - `https://localhost` loads without a browser warning.
-  - The certificate's SAN list has no other names.
+  - The configured HTTPS URL loads without a browser warning on every supported device.
+  - The certificate covers the canonical URL and listening IP, and has no wildcard or public SANs.
 
 **SC-003 — Server timeouts**
 - **Status:** ACTIVE
@@ -465,6 +465,7 @@ All retrieved 2026-11-13.
   - Every route except login and reset MUST require an authenticated session.
   - Admin routes MUST check the admin role in Identity.
   - Per-user settings MUST take the user ID from the session, never from the request.
+  - Additional alert email addresses MUST be managed only by an active admin for that admin's own account, with a maximum of three.
   - Denials MUST return 403 or 404 without revealing whether the target exists.
 - **Enforcement:** Identity, called by every handler (TB-1); a route-table test.
 - **Evidence:** FR-6.1, FR-6.2, FR-6.12, FR-6.13, FR-6.14, FR-8.1, FR-9.1; ARCHITECTURE.md TB-1, DR-2.
@@ -536,6 +537,7 @@ All retrieved 2026-11-13.
 - **Status:** ACTIVE
 - **Rule:**
   - Contact data MUST be read only by the Alerting and Identity (reset) paths.
+  - An admin MAY manage additional private alert addresses for their own account; those addresses MUST be used only for that account's alerts and removed when the account is deleted.
   - Retention MUST delete stories after 365 days and delivery records after 90 days.
 - **Enforcement:** Retention job; Collector; Identity.
 - **Evidence:** NFR-3.2, FR-10.1, FR-10.2, FR-9.5. This is a project decision.

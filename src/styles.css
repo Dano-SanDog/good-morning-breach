@@ -442,7 +442,9 @@ button:disabled {
 
 .alert-settings summary,
 .source-health summary,
-.story-filters summary {
+.story-filters summary,
+.admin-panel > summary,
+.stories-section > summary {
   min-height: 44px;
   padding: 10px 0;
   color: #2e2a8c;
@@ -616,11 +618,21 @@ button:disabled {
   background: #fff;
 }
 
+details.admin-panel {
+  margin: 20px 0;
+  padding: 16px;
+  border-radius: 0;
+}
+
 .admin-panel h2 {
   font-size: 24px;
 }
 
 .admin-panel .dashboard-heading {
+  margin-bottom: 16px;
+}
+
+details.admin-panel > p {
   margin-bottom: 16px;
 }
 
@@ -837,6 +849,35 @@ button:disabled {
   font-size: 13px;
   line-height: 1.4;
   overflow-wrap: anywhere;
+}
+
+.project-credit {
+  margin-top: 24px;
+  color: #4e4a6b;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.project-credit p {
+  margin-bottom: 8px;
+}
+
+.project-about {
+  margin-block: 16px;
+}
+
+.project-about summary {
+  min-height: 44px;
+  padding-block: 12px;
+  cursor: pointer;
+}
+
+.project-about a {
+  color: #2e2a8c;
+}
+
+.project-about a:hover {
+  color: #1f1c66;
 }
 
 .dashboard-notices p {

@@ -136,9 +136,14 @@ func RenderSlack(stories []Story, settings Settings, now time.Time) (string, err
 	if err != nil {
 		return "", fmt.Errorf("load alert time zone: %w", err)
 	}
+	origin, err := reportOrigin(now, location)
+	if err != nil {
+		return "", err
+	}
 	var out strings.Builder
+	out.WriteString(slackText(origin, 500) + "\n")
 	if len(stories) == 0 {
-		out.WriteString("Good Morning Breach: there are no new stories at or above " + slackText(settings.MinimumRisk, 20) + " since your last alert.\n")
+		out.WriteString("There are no new stories at or above " + slackText(settings.MinimumRisk, 20) + " since your last alert.\n")
 		writeSlackNotices(&out)
 		return out.String(), nil
 	}
@@ -146,7 +151,7 @@ func RenderSlack(stories []Story, settings Settings, now time.Time) (string, err
 	if len(stories) == 1 {
 		noun = "story"
 	}
-	fmt.Fprintf(&out, "*Good Morning Breach*: %d new %s at or above %s, highest risk first.\n",
+	fmt.Fprintf(&out, "%d new %s at or above %s, highest risk first.\n",
 		len(stories), noun, slackText(settings.MinimumRisk, 20))
 	anyTechniques := false
 	for _, story := range stories {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -115,11 +116,27 @@ var SourceNotices = []string{
 	"Summaries of SANS Internet Storm Center content are licensed CC BY-NC-SA 4.0, https://creativecommons.org/licenses/by-nc-sa/4.0/.",
 }
 
+const projectTagline = "Community Inspired. Security Driven. AI Powered."
+const projectCredit = "Concept: SD CyberCon workshop participants. Templates and guidance: Jim Manico, Manicode Security. Application development and maintenance: Dan Beaulieu (Dano-SanDog). AI-assisted development with GitHub Copilot and Visual Studio Code."
+
+func reportOrigin(now time.Time, location *time.Location) (string, error) {
+	hostname, err := os.Hostname()
+	if err != nil {
+		return "", fmt.Errorf("read alert server hostname: %w", err)
+	}
+	hostname = plain(hostname, 253)
+	if hostname == "" {
+		return "", fmt.Errorf("alert server hostname is empty")
+	}
+	return fmt.Sprintf("This report was sent on %s by the %s server.",
+		now.In(location).Format("Jan 2, 2006 at 3:04pm MST"), hostname), nil
+}
+
 var htmlTemplate = template.Must(template.New("alert").Parse(`<!doctype html>
 <html lang="en"><body style="margin:0;padding:16px;background:#EFEEF5;color:#1D1A3B;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5">
 <div style="max-width:600px;margin:0 auto;background:#FFFFFF;padding:16px">
-<img src="cid:good-morning-breach-logo" width="300" alt="Good Morning Breach" style="display:block;width:300px;max-width:100%;height:auto;margin:0 0 12px;border:0">
-<h1 style="font-size:24px;margin:0 0 8px">Good morning</h1>
+<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0"><tr><td align="center" style="text-align:center;padding:0 0 12px"><img src="cid:good-morning-breach-logo" width="300" alt="Good Morning Breach" style="width:300px;max-width:100%;height:auto;border:0;vertical-align:middle"></td></tr></table>
+<p style="font-size:12px;text-align:right;margin:0 0 8px;color:#4E4A6B;overflow-wrap:anywhere">{{.Origin}}</p>
 <p style="margin:0 0 16px;color:#4E4A6B">{{.Heading}}</p>
 {{range .Stories}}<div style="border-left:6px solid {{.ChipColor}};padding:8px 12px;margin:0 0 16px;border-top:1px solid #D9D7E5">
 <span style="background:{{.ChipColor}};color:#FFFFFF;font-size:13px;font-weight:700;padding:2px 6px;border-radius:3px">{{.Risk}}</span>
@@ -134,6 +151,8 @@ var htmlTemplate = template.Must(template.New("alert").Parse(`<!doctype html>
 {{end}}</div>
 {{end}}{{range .Notices}}<p style="font-size:13px;color:#4E4A6B;margin:0 0 8px">{{.}}</p>
 {{end}}{{if .Techniques}}<p style="font-size:13px;color:#4E4A6B;margin:0">Technique tags: &copy; 2026 The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation.</p>{{end}}
+<p style="font-size:13px;color:#4E4A6B;margin:16px 0 8px"><strong>{{.ProjectTagline}}</strong></p>
+<p style="font-size:13px;color:#4E4A6B;margin:0">{{.ProjectCredit}}</p>
 </div></body></html>
 `))
 
@@ -143,6 +162,10 @@ func Render(stories []Story, settings Settings, now time.Time) (Message, error) 
 	location, err := time.LoadLocation(settings.TimeZone)
 	if err != nil {
 		return Message{}, fmt.Errorf("load alert time zone: %w", err)
+	}
+	origin, err := reportOrigin(now, location)
+	if err != nil {
+		return Message{}, err
 	}
 	var subject, heading string
 	if len(stories) == 0 {
@@ -159,7 +182,7 @@ func Render(stories []Story, settings Settings, now time.Time) (Message, error) 
 
 	views := make([]storyView, 0, len(stories))
 	var text strings.Builder
-	text.WriteString("Good morning\n" + heading + "\n")
+	text.WriteString(origin + "\n" + heading + "\n")
 	anyTechniques := false
 	for _, original := range stories {
 		story := original
@@ -232,14 +255,18 @@ func Render(stories []Story, settings Settings, now time.Time) (Message, error) 
 	}
 
 	text.WriteString("\n" + strings.Join(SourceNotices, "\n") + "\n")
+	text.WriteString("\n" + projectTagline + "\n" + projectCredit + "\n")
 
 	var body bytes.Buffer
 	if err := htmlTemplate.Execute(&body, struct {
-		Heading    string
-		Stories    []storyView
-		Techniques bool
-		Notices    []string
-	}{heading, views, anyTechniques, SourceNotices}); err != nil {
+		Origin         string
+		Heading        string
+		Stories        []storyView
+		Techniques     bool
+		Notices        []string
+		ProjectTagline string
+		ProjectCredit  string
+	}{origin, heading, views, anyTechniques, SourceNotices, projectTagline, projectCredit}); err != nil {
 		return Message{}, fmt.Errorf("render alert HTML: %w", err)
 	}
 	return Message{Subject: subject, Text: text.String(), HTML: body.String(), LogoPNG: logoEmailPNG}, nil

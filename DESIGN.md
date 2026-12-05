@@ -231,7 +231,7 @@ Night indigo and first light, plus a five-step risk ramp. Every text pair passes
 - **Mobile (<1024 px):** a single column. The same collapsed filters apply. Navigation wraps to a second row of the account bar. The side gutter is 16 px.
 - **Times:** all times show in the user's alert time zone (FR-4.6), so the dashboard and the alert agree. *(delegated decision)*
 - **Rhythm:** 8 px base with a 4 px half-step. All text is left-aligned and nothing is justified.
-- **Dashboard order:** account bar, then the "This morning" heading with a count by risk level, then filters and search, then the ledger, then the rail, then the required notices (FR-8.10, FR-8.11) in the footer.
+- **Dashboard order:** account bar, then the "This morning" heading with a count by risk level, then alert preferences, filters and search, admin-only account management, the story ledger, source health, and the required notices (FR-8.10, FR-8.11) in the footer. Account management is collapsed by default; the story ledger is expanded by default. Both have disclosure controls.
 
 ```
 ┌ account bar: mark  Good Morning Breach        jo@…  Admin  Sign out ┐
@@ -278,8 +278,11 @@ All components are framework-neutral. Every interactive element has a 3 px ink f
 - **Admin warning:** a warning-container banner that names the failing source and how long it has been failing (FR-8.7).
 - **Empty state:** "No new stories at or above Medium since 07:00 yesterday. Change your minimum risk in Alert settings."
 - **Alert settings form:** time, time zone, days, channels, minimum risk, and an on/off switch shown as a labelled checkbox. A saved Slack webhook shows as "Slack webhook saved" with a "Replace" action.
+- **Additional email recipients:** admins can add or remove up to three email addresses in their own alert preferences. Explain that these addresses follow the admin's schedule and minimum risk and require the email channel to be enabled.
+- **Project credits and About:** concise credits and the project tagline appear below the sign-in form and in the dashboard footer. The footer includes an expandable About section with project provenance, contributor roles, and links to the original and current repositories. Links use the primary and primary-hover colours.
 
-- **Email alert:** a single column up to 600 px wide, using these colour tokens and risk chips with the risk word. It uses system fonts only, because email clients don't load self-hosted fonts reliably. It contains no scripts and no remote images; its only image is the project logo (360 px PNG, shown at 300 px wide, alt text "Good Morning Breach"), embedded inline as a CID attachment so it needs no hosting. It always includes a plain-text part, which has no logo. *(delegated decision)*
+- **Email alert:** a single column up to 600 px wide, using these colour tokens and risk chips with the risk word. It uses system fonts only, because email clients don't load self-hosted fonts reliably. It contains no scripts and no remote images; its only image is the centered project logo (360 px PNG, shown at 300 px wide, alt text "Good Morning Breach"), embedded inline as a CID attachment so it needs no hosting. A full-width presentation table with a centered cell aligns the logo for email clients that ignore CSS auto margins. There is no separate "Good morning" greeting. Below the logo, show "This report was sent on [date and time] by the [hostname] server." in right-aligned 12 px muted text. Format the timestamp as "Dec 1, 2026 at 7:30am PST" in the user's alert time zone (abbreviated month, unpadded day and hour, 12-hour clock, lowercase am/pm, and time-zone abbreviation; no seconds or numeric offset). The hostname is the actual sending machine, not a hard-coded deployment name. It always includes a plain-text part, which has the same sending line and no logo. Both parts include concise project credits and the tagline, separate from source notices. *(delegated decision; sending identity, centered logo, date format, and sending-line styling requested by owner)*
+- **Slack alert:** the logo image block comes first (alignment is controlled by Slack), followed by the same sending line as email and the story count or empty-state text. Do not repeat the product name as a text greeting; the logo already contains it.
 
 ### Security-relevant interactions
 

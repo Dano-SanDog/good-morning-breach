@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/Dano-SanDog/good-morning-breach/internal/contentrights"
@@ -18,6 +19,7 @@ const (
 	catchUpWindow      = 2 * time.Hour
 	firstAlertLookback = 24 * time.Hour
 	sendTimeout        = 60 * time.Second
+	deliveryWorkers    = 10
 )
 
 var riskOrder = []string{"Critical", "High", "Medium", "Low", "Informational"}
@@ -49,7 +51,10 @@ type Contacts struct {
 	EmailEnabled       bool
 	SlackEnabled       bool
 	SlackWebhookSealed []byte
+	AdditionalEmails   [3]string
 }
+
+func (Contacts) LogValue() slog.Value { return slog.StringValue("[redacted]") }
 
 type Recipient struct {
 	AccountID int64
@@ -58,6 +63,8 @@ type Recipient struct {
 	Contacts  Contacts
 	States    map[string]State
 }
+
+func (Recipient) LogValue() slog.Value { return slog.StringValue("[redacted]") }
 
 type Technique struct {
 	ID      string
@@ -90,9 +97,12 @@ type Story struct {
 type Store interface {
 	ListRecipients(context.Context) ([]Recipient, error)
 	StoriesForAlert(ctx context.Context, risks []string, since, until time.Time, limit int) ([]Story, error)
-	RecordSuccess(ctx context.Context, accountID int64, channel string, slot, until, attemptedAt time.Time, stories int) error
-	RecordFailure(ctx context.Context, accountID int64, channel string, slot, attemptedAt time.Time, cause string) error
+	AdditionalEmailCurrent(ctx context.Context, accountID int64, slot int, address string) (bool, error)
+	RecordSuccess(ctx context.Context, accountID int64, channel, additionalAddress string, slot, until, attemptedAt time.Time, stories int) error
+	RecordFailure(ctx context.Context, accountID int64, channel, additionalAddress string, slot, attemptedAt time.Time, cause string) error
 }
+
+var ErrAdditionalEmailChanged = errors.New("additional alert email changed")
 
 type Sender interface {
 	Send(ctx context.Context, to string, message Message) error
@@ -120,6 +130,13 @@ func NewService(store Store, channels ...Channel) (*Service, error) {
 	if store == nil || len(channels) == 0 {
 		return nil, errors.New("alert store and at least one channel are required")
 	}
+	for _, channel := range slices.Clone(channels) {
+		if email, ok := channel.(*EmailChannel); ok {
+			for index := range 3 {
+				channels = append(channels, &additionalEmailChannel{sender: email.sender, index: index})
+			}
+		}
+	}
 	return &Service{store: store, channels: channels}, nil
 }
 
@@ -137,6 +154,27 @@ func (c *EmailChannel) Deliver(ctx context.Context, r Recipient, stories []Story
 		return err
 	}
 	return c.sender.Send(ctx, r.Email, message)
+}
+
+type additionalEmailChannel struct {
+	sender Sender
+	index  int
+}
+
+func (c *additionalEmailChannel) Name() string { return fmt.Sprintf("email_extra_%d", c.index+1) }
+func (c *additionalEmailChannel) Enabled(r Recipient) bool {
+	return r.Contacts.EmailEnabled && r.Contacts.AdditionalEmails[c.index] != ""
+}
+func (*additionalEmailChannel) StoryLimit() int { return MaxStories }
+func (c *additionalEmailChannel) Deliver(ctx context.Context, r Recipient, stories []Story, now time.Time) error {
+	message, err := Render(stories, r.Settings, now)
+	if err != nil {
+		return err
+	}
+	if err := c.sender.Send(ctx, r.Contacts.AdditionalEmails[c.index], message); err != nil {
+		return &DeliveryError{Cause: "additional email delivery failed"}
+	}
+	return nil
 }
 
 // RisksAtOrAbove returns the risk values that meet a minimum risk (FR-4.9, FR-4.10).
@@ -195,8 +233,14 @@ func (s *Service) RunOnce(ctx context.Context, now time.Time) error {
 	if err != nil {
 		return fmt.Errorf("list alert recipients: %w", err)
 	}
-	for _, recipient := range recipients {
-		for _, channel := range s.channels {
+	type delivery struct {
+		channel   Channel
+		recipient Recipient
+		slot      time.Time
+	}
+	var pending []delivery
+	for _, channel := range s.channels {
+		for _, recipient := range recipients {
 			if ctx.Err() != nil {
 				return nil
 			}
@@ -207,15 +251,55 @@ func (s *Service) RunOnce(ctx context.Context, now time.Time) error {
 			if !due {
 				continue
 			}
-			s.deliver(ctx, channel, recipient, slot, now)
+			pending = append(pending, delivery{channel: channel, recipient: recipient, slot: slot})
 		}
 	}
+	if len(pending) == 0 {
+		return nil
+	}
+	jobs := make(chan delivery)
+	var workers sync.WaitGroup
+	for range min(deliveryWorkers, len(pending)) {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			for job := range jobs {
+				if ctx.Err() == nil {
+					s.deliver(ctx, job.channel, job.recipient, job.slot, now)
+				}
+			}
+		}()
+	}
+	for _, job := range pending {
+		select {
+		case jobs <- job:
+		case <-ctx.Done():
+			close(jobs)
+			workers.Wait()
+			return nil
+		}
+	}
+	close(jobs)
+	workers.Wait()
 	return nil
 }
 
 func (s *Service) deliver(ctx context.Context, channel Channel, recipient Recipient, slot, now time.Time) {
 	name := channel.Name()
+	additionalAddress := ""
+	if extra, ok := channel.(*additionalEmailChannel); ok {
+		additionalAddress = recipient.Contacts.AdditionalEmails[extra.index]
+		current, err := s.store.AdditionalEmailCurrent(ctx, recipient.AccountID, extra.index+1, additionalAddress)
+		if err != nil {
+			slog.Error("check additional alert email", "event", "alert_delivery", "account_id", recipient.AccountID, "channel", name, "error", err)
+			return
+		}
+		if !current {
+			return
+		}
+	}
 	state := recipient.States[name]
+	attemptedAt := time.Now()
 	since := now.Add(-firstAlertLookback)
 	if state.LastAlertAt != nil {
 		since = *state.LastAlertAt
@@ -226,7 +310,7 @@ func (s *Service) deliver(ctx context.Context, channel Channel, recipient Recipi
 			"account_id", recipient.AccountID, "channel", name, "reason", cause, "error", err)
 		recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 		defer cancel()
-		if recordErr := s.store.RecordFailure(recordCtx, recipient.AccountID, name, slot, now, cause); recordErr != nil {
+		if recordErr := s.store.RecordFailure(recordCtx, recipient.AccountID, name, additionalAddress, slot, attemptedAt, cause); recordErr != nil && !errors.Is(recordErr, ErrAdditionalEmailChanged) {
 			slog.Error("record alert failure", "event", "alert_delivery", "account_id", recipient.AccountID, "channel", name, "error", recordErr)
 		}
 	}
@@ -238,7 +322,8 @@ func (s *Service) deliver(ctx context.Context, channel Channel, recipient Recipi
 	}
 	sendCtx, cancel := context.WithTimeout(ctx, sendTimeout)
 	defer cancel()
-	if err := channel.Deliver(sendCtx, recipient, stories, now); err != nil {
+	attemptedAt = time.Now()
+	if err := channel.Deliver(sendCtx, recipient, stories, attemptedAt); err != nil {
 		var delivery *DeliveryError
 		if errors.As(err, &delivery) {
 			fail(delivery.Cause, err)
@@ -249,7 +334,10 @@ func (s *Service) deliver(ctx context.Context, channel Channel, recipient Recipi
 	}
 	recordCtx, recordCancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 	defer recordCancel()
-	if err := s.store.RecordSuccess(recordCtx, recipient.AccountID, name, slot, now, now, len(stories)); err != nil {
+	if err := s.store.RecordSuccess(recordCtx, recipient.AccountID, name, additionalAddress, slot, now, attemptedAt, len(stories)); err != nil {
+		if errors.Is(err, ErrAdditionalEmailChanged) {
+			return
+		}
 		slog.Error("record alert success", "event", "alert_delivery", "account_id", recipient.AccountID, "channel", name, "error", err)
 		return
 	}

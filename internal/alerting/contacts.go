@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"time"
 )
 
@@ -37,6 +38,8 @@ type ContactStore interface {
 	GetContacts(ctx context.Context, accountID int64) (ContactRecord, error)
 	SaveChannels(ctx context.Context, accountID int64, email, slack bool) error
 	SaveSlackWebhook(ctx context.Context, accountID int64, sealed []byte) error
+	AdditionalEmails(ctx context.Context, accountID int64) ([3]string, error)
+	SaveAdditionalEmails(ctx context.Context, accountID int64, emails [3]string) error
 	// ReserveMessage records one outbound message if the quota allows it.
 	ReserveMessage(ctx context.Context, accountID int64, quota Quota, now time.Time) (bool, error)
 }
@@ -100,6 +103,28 @@ func (s *ContactService) SaveChannels(ctx context.Context, accountID int64, emai
 		return ErrInvalidInput
 	}
 	return s.store.SaveChannels(ctx, accountID, email, slack)
+}
+
+func (s *ContactService) AdditionalEmails(ctx context.Context, accountID int64) ([3]string, error) {
+	return s.store.AdditionalEmails(ctx, accountID)
+}
+
+func (s *ContactService) SaveAdditionalEmails(ctx context.Context, accountID int64, emails [3]string) error {
+	seen := make(map[string]bool)
+	for index, raw := range emails {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			emails[index] = ""
+			continue
+		}
+		address, err := parseAddress(raw)
+		if err != nil || address != raw || len(address) > 254 || seen[strings.ToLower(address)] {
+			return ErrInvalidInput
+		}
+		seen[strings.ToLower(address)] = true
+		emails[index] = address
+	}
+	return s.store.SaveAdditionalEmails(ctx, accountID, emails)
 }
 
 // SaveSlackWebhook validates, encrypts, and stores a webhook, enables Slack, and

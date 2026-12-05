@@ -380,6 +380,34 @@ func TestRunCollectsJSONSourceAndRejectsInvalidJSON(t *testing.T) {
 	}
 }
 
+func TestRunCollectsNYDFSIndustryLetters(t *testing.T) {
+	source := testSource("nydfs")
+	source.Name = "New York DFS Cybersecurity Industry Letters"
+	source.Address = nydfsIndustryLettersURL
+	source.Format = FormatNYDFSLetters
+	source.CompleteTitles = true
+	store := &memoryStore{sources: []Source{source}}
+	client := &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		if request.Header.Get("Accept") != "text/html" {
+			t.Errorf("unexpected Accept %q", request.Header.Get("Accept"))
+		}
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{"text/html; charset=utf-8"}},
+			Body: io.NopCloser(strings.NewReader(`<table><tr><th>Date Published</th><th>Subject Matter</th><th>Category</th></tr>
+				<tr><td>2026-12-03</td><td><a href="/industry-guidance/industry-letters/quantum">Cybersecurity Advisory: Transitioning to Post-Quantum Cryptography</a></td><td>Cybersecurity</td></tr></table>`)),
+		}, nil
+	})}
+	collector, err := NewCollector(client, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	results, err := collector.Run(context.Background())
+	if err != nil || len(results) != 1 || results[0].ItemsSaved != 1 || len(store.completed) != 1 {
+		t.Fatalf("results=%+v err=%v saved=%d", results, err, len(store.completed))
+	}
+}
+
 func TestDecodeStrictAndEmptyDocuments(t *testing.T) {
 	now := time.Date(2026, 11, 19, 0, 0, 0, 0, time.UTC)
 	for name, body := range map[string]string{

@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"runtime/debug"
+	"syscall"
 	"time"
 
 	"github.com/Dano-SanDog/good-morning-breach/internal/identity"
@@ -56,6 +57,10 @@ func ValidatePrivateKeyFile(path string) error {
 	}
 	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Mode().Perm() != 0600 {
 		return errors.New("TLS private key must be a regular 0600 file")
+	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || stat.Uid != uint32(os.Geteuid()) {
+		return errors.New("TLS private key must be owned by the current user")
 	}
 	return nil
 }

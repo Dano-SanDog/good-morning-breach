@@ -32,7 +32,7 @@ Sources: the project notes and the requirements interview. In the interview, the
 - **FR-1.11** When a collection from a source fails, the system MUST record the time and the cause of the failure. *(delegated decision)*
 - **FR-1.12** When two collected items have the same link, the system MUST keep them as one story. The story MUST show all sources that reported it. *(delegated decision)*
 - **FR-1.13** The system SHOULD show stories that name the same CVE identifier as related stories. *(delegated decision)*
-- **FR-1.14** At launch, the system MUST collect from these sources (see `reports/Licensed cyber news sources.md` for feed addresses, licenses, and limits): CISA KEV catalog and CISA advisory feeds; NVD API; FBI IC3; UK NCSC; CERT-EU; CERT-FR; Canadian Centre for Cyber Security; GitHub Advisory Database; Have I Been Pwned breach catalog; SANS Internet Storm Center; EFF Deeplinks; Kaspersky Securelist; Hacker News (titles and links only). The owner has dropped Australia ASD's ACSC, Reddit, Cloudflare Radar, Cloudflare Zero Wire, FIRST EPSS, CISA Vulnrichment, and abuse.ch (Feodo Tracker, SSL Blacklist, URLhaus, ThreatFox, MalwareBazaar) from the plan; they are out of scope. *(delegated decision, from research)*
+- **FR-1.14** At launch, the system MUST collect from these sources (see `reports/Licensed cyber news sources.md` for feed addresses, licenses, and limits): CISA KEV catalog and CISA advisory feeds; NVD API; FBI IC3; UK NCSC; CERT-EU; CERT-FR; Canadian Centre for Cyber Security; New York State Department of Financial Services Cybersecurity Industry Letters; GitHub Advisory Database; Have I Been Pwned breach catalog; SANS Internet Storm Center; EFF Deeplinks; Kaspersky Securelist; Hacker News (titles and links only). The owner has dropped Australia ASD's ACSC, Reddit, Cloudflare Radar, Cloudflare Zero Wire, FIRST EPSS, CISA Vulnrichment, and abuse.ch (Feodo Tracker, SSL Blacklist, URLhaus, ThreatFox, MalwareBazaar) from the plan; they are out of scope. *(delegated decision, from research)*
 - **FR-1.15** The system MUST NOT collect from sources whose terms prohibit display to other persons: LevelBlue/AlienVault OTX, GreyNoise free tier, OpenPhish free feed, Spamhaus DROP, and Shadowserver. *(delegated decision, from research)*
 - **FR-1.16** WITHDRAWN: Reddit is out of scope. *(Withdrawn by owner decision; the number is kept for traceability.)*
 - **FR-1.17** WITHDRAWN: Reddit is out of scope. *(Withdrawn by owner decision; the number is kept for traceability.)*
@@ -79,6 +79,7 @@ Sources: the project notes and the requirements interview. In the interview, the
 - **FR-4.17** When a user saves a Slack webhook, the system MUST send a test message to it and tell the user if the test failed. *(delegated decision)*
 - **FR-4.18** When a delivery fails, the system MUST try again up to 3 times in 30 minutes. A failure on one channel MUST NOT stop delivery on the other channels. *(delegated decision)*
 - **FR-4.19** The system MUST record the result of each delivery attempt (user, channel, time, success or failure, cause). *(delegated decision)*
+- **FR-4.20** An admin MAY add, change, or remove up to three additional email addresses for their own morning alert. These addresses use the admin's schedule, minimum risk, and email-channel setting. Each address MUST have independent delivery attempts and retries; a failure MUST NOT prevent delivery to the admin or other addresses. Admins obtain recipients' permission before adding them. *(owner decision)*
 
 ### 5. Dashboard
 
@@ -149,7 +150,7 @@ Sources: the project notes and the requirements interview. In the interview, the
 ### 1. Use Constraints
 
 - **NFR-1.1** The system MUST be private, non-commercial, and for personal use only.
-- **NFR-1.2** The system MUST NOT sell, publish, or give collected content to persons outside the service.
+- **NFR-1.2** The system MUST NOT sell or publicly publish collected content. An admin MAY send their own alert to the additional private addresses in FR-4.20, subject to source licenses and recipient permission. *(Revised by owner decision.)*
 - **NFR-1.3** If the service becomes commercial, an admin MUST disable or license each source that permits only non-commercial use (SANS Internet Storm Center, Canadian Centre for Cyber Security). *(delegated decision, from research)*
 
 ### 2. Capacity and Timeliness
