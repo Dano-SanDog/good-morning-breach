@@ -6,6 +6,10 @@ A private, non-commercial morning cybersecurity news feed. Good Morning Breach c
 
 > **Status:** The application supports approved RSS and JSON sources, initial-admin setup, password-only sign-in, an authenticated stories dashboard with filters and administrator source-health warnings, administrator account management with an audit log, automatic retention of stories and delivery records, saved alert preferences, scheduled email and Slack alerts, password reset by email, and admin-editable categories and data sources. A local semantic engine assigns categories, risk, and sentiment, extracts CVE IDs, groups related stories by shared CVE, and adds ATT&CK tags from the pinned Enterprise bundle; email alerts show these. The core workflows are built; the hardening items under "Remaining work" are not. See [REQUIREMENTS.md](REQUIREMENTS.md) for the full, numbered requirements and [DESIGN.md](DESIGN.md) for the design system. This README is a summary; if the two disagree, REQUIREMENTS.md wins.
 
+## Architecture
+
+See [docs/architecture-overview.md](docs/architecture-overview.md) for a high-level map of directories, entry points, trust boundaries, and data flows.
+
 ## Goals
 
 - Give a short, useful picture of the overnight threat landscape every morning.
@@ -238,6 +242,8 @@ Restore with a binary at least as new as the one that made the dump. **Restore t
 Text message (SMS, Twilio) alerts and phone verification were built and then deliberately removed. Slack plus the Slack phone app covers mobile push, so no SMS provider, sender registration, or per-message cost is needed. The `GB_TWILIO_*`, `GB_SMS_DAILY_CAP`, and `GB_SMS_CODE_DAILY_CAP` settings no longer exist. Migration 024 drops the phone and SMS tables and columns; run `go run ./cmd/migrate` after updating.
 
 ## Roadmap
+
+Potential future improvements and missing test coverage for story search and filters are collected in [docs/search-wishlist.md](docs/search-wishlist.md). These items are speculative and are not implemented requirements.
 
 - [x] Write requirements ([REQUIREMENTS.md](REQUIREMENTS.md))
 - [x] Research source licenses
