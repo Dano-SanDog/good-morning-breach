@@ -49,7 +49,7 @@ sudo install -o root -g root -m 0755 /tmp/gb-* /usr/local/bin/
 rm /tmp/gb-*
 ```
 
-Alternative: install Go 1.27.4 and Node 26 on the VM, clone the repo, and run the same commands. Cross-compiling keeps the VM small.
+Alternative: install Go 1.27.5 and Node 26 on the VM, clone the repo, and run the same commands. Cross-compiling keeps the VM small.
 
 ## 4. Install PostgreSQL 18
 

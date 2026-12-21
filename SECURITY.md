@@ -12,7 +12,7 @@ This file owns the secure-coding rules. `REQUIREMENTS.md` owns WHAT the system d
 
 **Confirmed components (from ARCHITECTURE.md, Stack):**
 - Go 1.27.x (`net/http`, `crypto/*`, `html/template`, `log/slog`, `net/smtp`); Gin v1.12.x
-- PostgreSQL 18.x via `github.com/jackc/pgx/v5` v5.13.0; RSS parsing via `github.com/mmcdole/gofeed` v1.5.0; password hashing via `golang.org/x/crypto` v0.59.0; hidden terminal input via `golang.org/x/term` v0.48.0
+- PostgreSQL 18.x via `github.com/jackc/pgx/v5` v5.13.0; RSS parsing via `github.com/mmcdole/gofeed` v1.5.0; password hashing via `golang.org/x/crypto` v0.61.0; hidden terminal input via `golang.org/x/term` v0.49.0
 - React + React DOM 19.3.x; TypeScript 7.0.x; Vite 8.3.x; Node.js 26.x LTS (build machine only); npm; Vitest
 - Outbound: SMTP (owner's mail account, provider UNKNOWN), Slack incoming webhooks, HIBP Pwned Passwords range API v3, collection sources (FR-1.14), MITRE ATT&CK STIX bundle (data file)
 - Deployment: one Ubuntu VM, loopback by default or explicitly configured trusted-home-LAN HTTPS with a private-CA certificate, one Go process, local PostgreSQL (AQ-1 revised by owner 2026-12-01; AQ-2)
@@ -49,12 +49,12 @@ Rules for PROPOSED components apply only while those components stay in the stac
 
 ## Sources
 
-All retrieved 2026-11-13.
+Initially retrieved 2026-11-13; S-01, S-02, and S-04 were checked again on 2026-12-21.
 
-- **S-01 Go release history**: https://go.dev/doc/devel/release, support policy and go1.27.4 entry. Supports: Go.
-- **S-02 net/http (go1.27.4)**: https://pkg.go.dev/net/http, sections `Server`, `MaxBytesReader`, and `CrossOriginProtection` (added go1.25). Supports: Go server.
+- **S-01 Go release history**: https://go.dev/doc/devel/release, support policy and go1.27.5 entry. Supports: Go.
+- **S-02 net/http (go1.27.5)**: https://pkg.go.dev/net/http, sections `Server`, `MaxBytesReader`, and `CrossOriginProtection` (added go1.25). Supports: Go server.
 - **S-03 net/smtp**: https://pkg.go.dev/net/smtp, package overview ("frozen"), `PlainAuth`, `SendMail` (opportunistic STARTTLS). Supports: email channel.
-- **S-04 crypto/rand (go1.27.4)**: https://pkg.go.dev/crypto/rand, `Text` (go1.24+) and `Read`. Supports: tokens and sessions.
+- **S-04 crypto/rand (go1.27.5)**: https://pkg.go.dev/crypto/rand, `Text` (go1.24+) and `Read`. Supports: tokens and sessions.
 - **S-05 encoding/xml**: https://pkg.go.dev/encoding/xml, `Decoder.Strict` and `Entity`. Supports: Collector (via gofeed).
 - **S-06 Gin**: https://pkg.go.dev/github.com/gin-gonic/gin (`SetTrustedProxies`, `SetMode`, `BindJSON`) and https://gin-gonic.com/en/docs/deployment/. v1.12.x. Supports: HTTP API.
 - **S-07 pgx v5**: https://pkg.go.dev/github.com/jackc/pgx/v5, placeholders, `Identifier.Sanitize`, simple-protocol warning. Supports: data access.
