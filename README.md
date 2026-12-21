@@ -134,7 +134,7 @@ Admins can create accounts with an initial password, change roles, disable or re
 
 ## Development
 
-Use Go 1.27.4 and Node.js 26.13.1. From the repository root, install the locked client dependencies with `npm ci --ignore-scripts`; run `npm run build`, `npm test`, `go test ./...`, and `go vet ./...` to validate changes. The client build is embedded in the Go server, so run `npm run build` before starting or building the server. `npm run dev` serves only the client and does not provide the API; use the integrated HTTPS server for the working application.
+Use Go 1.27.5 and Node.js 26.13.1. From the repository root, install the locked client dependencies with `npm ci --ignore-scripts`; run `npm run build`, `npm test`, `go test ./...`, and `go vet ./...` to validate changes. The client build is embedded in the Go server, so run `npm run build` before starting or building the server. `npm run dev` serves only the client and does not provide the API; use the integrated HTTPS server for the working application.
 
 ### First feed collection
 
