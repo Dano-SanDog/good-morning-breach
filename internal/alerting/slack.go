@@ -129,8 +129,7 @@ func slackLink(rawURL, label string) string {
 	return "<" + link + "|" + label + ">"
 }
 
-// RenderSlack builds the Slack alert text from headlines and links only
-// (FR-4.12, FR-8.8).
+// RenderSlack builds the Slack alert from already rights-gated stories.
 func RenderSlack(stories []Story, settings Settings, now time.Time) (string, error) {
 	location, err := time.LoadLocation(settings.TimeZone)
 	if err != nil {
@@ -155,13 +154,26 @@ func RenderSlack(stories []Story, settings Settings, now time.Time) (string, err
 		len(stories), noun, slackText(settings.MinimumRisk, 20))
 	anyTechniques := false
 	for _, story := range stories {
-		fmt.Fprintf(&out, "\n*[%s]* %s\n", slackText(story.Risk, 20), slackLink(story.URL, slackText(story.Title, 300)))
+		label := story.Title
+		sourceLabel := "Source"
+		if story.LinkLabel != "" {
+			label = story.LinkLabel
+			sourceLabel = "Original record source"
+		}
+		fmt.Fprintf(&out, "\n*[%s]* %s\n", slackText(story.Risk, 20), slackLink(story.URL, slackText(label, 300)))
+		if story.LinkLabel != "" {
+			out.WriteString("Product label by Good Morning Breach.")
+			if safeLink(story.URL) != "" {
+				fmt.Fprintf(&out, " %s", slackLink(story.URL, "Original record"))
+			}
+			out.WriteString("\n")
+		}
 		published := "unknown"
 		if story.PublishedAt != nil {
 			published = story.PublishedAt.In(location).Format("2 Jan 2006 15:04 MST")
 		}
-		fmt.Fprintf(&out, "Source: %s. Published: %s. Tone: %s.\nCategories: %s\n",
-			slackText(strings.Join(story.Sources, ", "), 200), published, slackText(story.Sentiment, 20),
+		fmt.Fprintf(&out, "%s: %s. Published: %s. Tone: %s.\nCategories: %s\n",
+			sourceLabel, slackText(strings.Join(story.Sources, ", "), 200), published, slackText(story.Sentiment, 20),
 			slackText(strings.Join(story.Categories, ", "), 200))
 		if story.Excerpt != "" {
 			fmt.Fprintf(&out, "%s\n", slackText(story.Excerpt, 500))

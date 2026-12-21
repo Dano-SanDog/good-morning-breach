@@ -130,10 +130,11 @@ type Raw struct {
 // Content is the displayable content of a story. Output structs embed it and
 // receive it only from Gate.
 type Content struct {
-	Title   string `json:"title"`
-	URL     string `json:"url"`
-	Excerpt string `json:"excerpt,omitempty"`
-	Summary string `json:"summary,omitempty"`
+	Title     string `json:"title"`
+	URL       string `json:"url"`
+	LinkLabel string `json:"linkLabel,omitempty"`
+	Excerpt   string `json:"excerpt,omitempty"`
+	Summary   string `json:"summary,omitempty"`
 }
 
 // Gate returns the fields of raw that the allowance permits. The headline and
@@ -145,6 +146,7 @@ func (a Allowance) Gate(raw Raw) Content {
 	}
 	if a.Summary {
 		out.Summary = raw.Summary
+		out.LinkLabel = productLabel(raw.Title)
 	}
 	return out
 }

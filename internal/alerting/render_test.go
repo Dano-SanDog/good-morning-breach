@@ -126,6 +126,37 @@ func TestRenderUnsafeLinksAndControlCharacters(t *testing.T) {
 	}
 }
 
+func TestProductLabelLinksAcrossAlertFormats(t *testing.T) {
+	title := "CVE-2026-156317: Floci 1.5.8 before 2.7.0 contains a vulnerability in Lambda"
+	url := "https://nvd.nist.gov/vuln/detail/CVE-2026-156317"
+	content := contentrights.Gate(contentrights.Raw{Title: title, URL: url}, []contentrights.Source{
+		{Policy: contentrights.PolicySystemSummary, Rights: contentrights.RightsLicensed},
+	})
+	story := Story{Content: content, Sources: []string{"NVD Critical CVEs"}, Risk: "High", CVEs: []string{"CVE-2026-156317"}}
+	settings := Settings{TimeZone: "UTC", MinimumRisk: "Medium"}
+	message, err := Render([]Story{story}, settings, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	slack, err := RenderSlack([]Story{story}, settings, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, part := range map[string]string{"email HTML": message.HTML, "email text": message.Text, "Slack": slack} {
+		for _, want := range []string{"Floci", url, "CVE-2026-156317", "Product label by Good Morning Breach.", "Original record source: NVD Critical CVEs"} {
+			if !strings.Contains(part, want) {
+				t.Errorf("%s missing %q", name, want)
+			}
+		}
+		if strings.Contains(part, title) {
+			t.Errorf("%s contains the long headline", name)
+		}
+	}
+	if !strings.Contains(message.HTML, `href="`+url+`"`) || !strings.Contains(slack, "<"+url+"|Floci>") {
+		t.Fatal("product label is not linked to the source record")
+	}
+}
+
 // Outputs render only the gated excerpt; no summary is ever generated or shown.
 func TestOutputsEmitExcerptButNeverSummary(t *testing.T) {
 	story := Story{Content: contentrights.Content{Title: "T", URL: "https://example.org/a", Excerpt: "SECRET-EXCERPT", Summary: "SECRET-SUMMARY"},

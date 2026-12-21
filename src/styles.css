@@ -143,12 +143,12 @@ button:disabled {
 }
 
 .account-bar {
-  display: flex;
-  min-height: 56px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 320px) minmax(0, 1fr);
+  min-height: 144px;
   align-items: center;
-  justify-content: space-between;
   gap: 16px;
-  padding: 8px max(16px, calc((100% - 1320px) / 2));
+  padding: 12px max(16px, calc((100% - 1320px) / 2));
   background: #1d1a3b;
   color: #fff;
 }
@@ -161,16 +161,27 @@ button:disabled {
 }
 
 .account-brand {
-  font-weight: 600;
+  grid-column: 2;
+  justify-self: center;
+  width: min(320px, 100%);
 }
 
 .account-brand img {
-  width: auto;
-  height: 40px;
-  max-width: 100%;
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.account-controls {
+  grid-column: 3;
+  justify-self: end;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  min-width: 0;
 }
 
 .account-email {
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 
@@ -287,6 +298,12 @@ button:disabled {
   color: #4e4a6b;
   font-size: 14px;
   overflow-wrap: anywhere;
+}
+
+.story-label-origin {
+  flex-basis: 100%;
+  color: #4e4a6b;
+  font-size: 14px;
 }
 
 .story-analysis {
@@ -771,29 +788,32 @@ details.admin-panel > p {
   color: #4e4a6b;
 }
 
-@media (max-width: 640px) {
-  .auth-panel {
-    padding: 28px 20px;
+@media (max-width: 900px) {
+  .account-bar {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 12px 16px;
   }
 
-  .account-bar {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 8px;
-    padding: 8px 16px 12px;
+  .account-brand,
+  .account-controls {
+    grid-column: 1;
   }
 
   .account-controls {
     width: 100%;
-    flex-wrap: wrap;
-  }
-
-  .account-email {
-    max-width: 100%;
+    justify-self: stretch;
+    justify-content: flex-start;
   }
 
   .signout-button {
     margin-left: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  .auth-panel {
+    padding: 28px 20px;
   }
 
   .dashboard-content {

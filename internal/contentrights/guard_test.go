@@ -14,7 +14,7 @@ import (
 // package may declare them (SC-023); output structs embed Content instead.
 var contentFieldNames = map[string]bool{
 	"Excerpt": true, "Summary": true, "Body": true, "FullText": true,
-	"Description": true, "Snippet": true, "Abstract": true,
+	"Description": true, "Snippet": true, "Abstract": true, "LinkLabel": true,
 }
 
 func parseTree(t *testing.T) map[string]*ast.File {

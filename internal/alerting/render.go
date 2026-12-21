@@ -141,7 +141,8 @@ var htmlTemplate = template.Must(template.New("alert").Parse(`<!doctype html>
 {{range .Stories}}<div style="border-left:6px solid {{.ChipColor}};padding:8px 12px;margin:0 0 16px;border-top:1px solid #D9D7E5">
 <span style="background:{{.ChipColor}};color:#FFFFFF;font-size:13px;font-weight:700;padding:2px 6px;border-radius:3px">{{.Risk}}</span>
 <div style="font-size:18px;font-weight:600;margin:6px 0">{{if .Link.URL}}<a href="{{.Link.URL}}" style="color:#2E2A8C">{{.Link.Text}}</a>{{else}}{{.Link.Text}}{{end}}</div>
-<div style="font-size:14px;color:#4E4A6B">Source: {{.SourceList}}. Published: {{.Published}}. Tone: {{.Sentiment}}.</div>
+{{if .LinkLabel}}<div style="font-size:13px;color:#4E4A6B">Product label by Good Morning Breach. {{if .Link.URL}}<a href="{{.Link.URL}}" style="color:#2E2A8C">Original record</a>{{end}}</div>{{end}}
+<div style="font-size:14px;color:#4E4A6B">{{if .LinkLabel}}Original record source{{else}}Source{{end}}: {{.SourceList}}. Published: {{.Published}}. Tone: {{.Sentiment}}.</div>
 <div style="font-size:14px;color:#4E4A6B">Categories: {{.CategoryList}}</div>
 {{if .Preview}}<div style="font-size:14px">{{.Preview}}</div>{{end}}
 {{if .CVEList}}<div style="font-size:14px;color:#4E4A6B">CVE: {{.CVEList}}</div>{{end}}
@@ -156,8 +157,7 @@ var htmlTemplate = template.Must(template.New("alert").Parse(`<!doctype html>
 </div></body></html>
 `))
 
-// Render builds the alert. Stories must already be filtered and sorted. Only
-// headline, source, and link data is stored today, so no summary is shown (FR-8.8, FR-8.9).
+// Render builds the alert from already filtered, sorted, and rights-gated stories.
 func Render(stories []Story, settings Settings, now time.Time) (Message, error) {
 	location, err := time.LoadLocation(settings.TimeZone)
 	if err != nil {
@@ -203,9 +203,13 @@ func Render(stories []Story, settings Settings, now time.Time) (Message, error) 
 				story.Attributions = append(story.Attributions, cleaned)
 			}
 		}
+		label := plain(story.LinkLabel, 100)
+		if label == "" {
+			label = plain(story.Title, 300)
+		}
 		view := storyView{
 			Story:        story,
-			Link:         linkView{Text: plain(story.Title, 300), URL: safeLink(story.URL)},
+			Link:         linkView{Text: label, URL: safeLink(story.URL)},
 			Published:    "unknown",
 			SourceList:   plainList(story.Sources, 100),
 			CategoryList: plainList(story.Categories, 60),
@@ -228,8 +232,17 @@ func Render(stories []Story, settings Settings, now time.Time) (Message, error) 
 		if view.Link.URL != "" {
 			text.WriteString(view.Link.URL + "\n")
 		}
-		fmt.Fprintf(&text, "Source: %s. Published: %s. Tone: %s.\nCategories: %s\n",
-			view.SourceList, view.Published, story.Sentiment, view.CategoryList)
+		sourceLabel := "Source"
+		if story.LinkLabel != "" {
+			text.WriteString("Product label by Good Morning Breach.")
+			if view.Link.URL != "" {
+				text.WriteString(" Original record linked above.")
+			}
+			text.WriteString("\n")
+			sourceLabel = "Original record source"
+		}
+		fmt.Fprintf(&text, "%s: %s. Published: %s. Tone: %s.\nCategories: %s\n",
+			sourceLabel, view.SourceList, view.Published, story.Sentiment, view.CategoryList)
 		if view.Preview != "" {
 			fmt.Fprintf(&text, "%s\n", view.Preview)
 		}

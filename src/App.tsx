@@ -62,6 +62,7 @@ type Story = {
   id: number;
   title: string;
   url: string;
+  linkLabel: string;
   excerpt: string;
   sources: string[];
   attributions: string[];
@@ -172,6 +173,7 @@ export function parseStories(value: unknown): Story[] | null {
       typeof item.id !== "number" ||
       typeof item.title !== "string" ||
       typeof item.url !== "string" ||
+      (item.linkLabel !== undefined && typeof item.linkLabel !== "string") ||
       (item.excerpt !== undefined && typeof item.excerpt !== "string") ||
       !isStringArray(item.sources) ||
       !isStringArray(item.attributions) ||
@@ -192,6 +194,7 @@ export function parseStories(value: unknown): Story[] | null {
       id: item.id,
       title: item.title,
       url: item.url,
+      linkLabel: typeof item.linkLabel === "string" ? item.linkLabel : "",
       excerpt: typeof item.excerpt === "string" ? item.excerpt : "",
       sources: item.sources,
       attributions: item.attributions,
@@ -372,15 +375,19 @@ function formatStatusTime(value: string | null): string {
 
 export function ExternalStoryLink({ story }: { story: Story }) {
   const url = getSafeExternalURL(story.url);
-  if (!url) {
-    return <span className="story-title">{story.title}</span>;
+  const label = story.linkLabel || story.title;
+  if (!url && !story.linkLabel) {
+    return <span className="story-title">{label}</span>;
   }
   return (
     <div className="story-heading">
-      <a className="story-title" href={url.href} target="_blank" rel="noopener noreferrer">
-        {story.title}
-      </a>
-      <span className="story-domain">{url.hostname}</span>
+      {url ? (
+        <a className="story-title" href={url.href} target="_blank" rel="noopener noreferrer">{label}</a>
+      ) : <span className="story-title">{label}</span>}
+      {url && <span className="story-domain">{url.hostname}</span>}
+      {story.linkLabel && (
+        <p className="story-label-origin">Product label by Good Morning Breach. {url && <a href={url.href} target="_blank" rel="noopener noreferrer">Original record</a>}</p>
+      )}
     </div>
   );
 }
@@ -1275,7 +1282,7 @@ export function App() {
                   )}
                   <dl className="story-metadata">
                     <div>
-                      <dt>Source</dt>
+                      <dt>{story.linkLabel ? "Original record source" : "Source"}</dt>
                       <dd>{story.sources.join(", ")}</dd>
                     </div>
                     <div>
