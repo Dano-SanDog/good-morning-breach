@@ -149,7 +149,7 @@ components:
   account-bar:
     backgroundColor: "{colors.on-surface}"
     textColor: "{colors.surface}"
-    height: 56px
+    height: 144px
   page:
     backgroundColor: "{colors.neutral}"
     textColor: "{colors.on-surface}"
@@ -200,7 +200,7 @@ Night indigo and first light, plus a five-step risk ramp. Every text pair passes
 - **First light (#EFEEF5, neutral):** the page background. Content sits on white (#FFFFFF, surface). The product has a light theme only. *(delegated decision)* Dark mode is not supported.
 - **Outline (#7C7898):** input and control borders. It meets the 3:1 component contrast. Hairline (#D9D7E5) is used for decorative dividers only and never for the only boundary of a control.
 - **Risk ramp:** Critical #A3142E, High #A8420A, Medium #7A5B00, Low #2C6A47, Informational #4B5574. White text on each chip passes 6.0:1 or better. Risk is never shown by colour alone: the word and the spine width carry it too.
-- **Logo:** from 2026-11-23 the project logo is the flaming shield and gauge emblem above the "Good Morning Breach" banner. It replaces the earlier dawn-sun mark and is the logo going forward. The master is `design/logo/logo-source.png` (2000 px). The app uses `src/assets/logo.png` (720 px wide, shown at 40 px high in the account bar and up to 280 px wide on sign-in) and `src/assets/icon.png` (128 px emblem crop, favicon). The logo already contains the name, so the account bar shows it instead of separate text. It is transparent-backed; it is shown directly on the ink account bar and white panels. The email alert embeds `internal/alerting/assets/logo-email.png` (360 px) inline. The Slack alert shows the same file as an image block loaded from its `raw.githubusercontent.com` URL on `main` (`alerting.SlackLogoURL`), because webhooks cannot upload files; this relies on the repository staying public and the file being on `main`.
+- **Logo:** from 2026-11-23 the project logo is the flaming shield and gauge emblem above the "Good Morning Breach" banner. It replaces the earlier dawn-sun mark and is the logo going forward. The master is `design/logo/logo-source.png` (2000 px). The app uses `src/assets/logo.png` (720 px wide, centered at up to 320 px wide in the account bar and up to 280 px wide on sign-in) and `src/assets/icon.png` (128 px emblem crop, favicon). The logo already contains the name, so the account bar shows it instead of separate text. It is transparent-backed; it is shown directly on the ink account bar and white panels. The email alert embeds `internal/alerting/assets/logo-email.png` (360 px) inline. The Slack alert shows the same file as an image block loaded from its `raw.githubusercontent.com` URL on `main` (`alerting.SlackLogoURL`), because webhooks cannot upload files; this relies on the repository staying public and the file being on `main`.
 - **Dawn (#F4B740):** a palette token kept for the logo family; it sits on ink. It is never used for text on light backgrounds.
 - **Containers:** error #FBE9EC and warning #FFF1CC, both with ink text.
 
@@ -227,14 +227,14 @@ Night indigo and first light, plus a five-step risk ramp. Every text pair passes
 
 ## Layout
 
-- **Desktop (≥1024 px):** three regions. There is a 56 px ink account bar across the top. The story ledger has a maximum width of 760 px. A 280 px right rail holds, for admins only, source health. Filters sit above the ledger in a "Filter stories" disclosure, collapsed by default. Active filters always show as removable chips, so the stories stay above the fold.
-- **Mobile (<1024 px):** a single column. The same collapsed filters apply. Navigation wraps to a second row of the account bar. The side gutter is 16 px.
+- **Desktop (≥1024 px):** three regions. A 144 px ink account bar centers the logo, with account controls at the right. The story ledger has a maximum width of 760 px. A 280 px right rail holds, for admins only, source health. Filters sit above the ledger in a "Filter stories" disclosure, collapsed by default. Active filters always show as removable chips, so the stories stay above the fold.
+- **Mobile (<1024 px):** a single column. The same collapsed filters apply. At 900 px and below, account controls wrap below the centered logo. The side gutter is 16 px.
 - **Times:** all times show in the user's alert time zone (FR-4.6), so the dashboard and the alert agree. *(delegated decision)*
 - **Rhythm:** 8 px base with a 4 px half-step. All text is left-aligned and nothing is justified.
 - **Dashboard order:** account bar, then the "This morning" heading with a count by risk level, then alert preferences, filters and search, admin-only account management, the story ledger, source health, and the required notices (FR-8.10, FR-8.11) in the footer. Account management is collapsed by default; the story ledger is expanded by default. Both have disclosure controls.
 
 ```
-┌ account bar: mark  Good Morning Breach        jo@…  Admin  Sign out ┐
+┌ account bar:         centered logo            jo@…  Admin  Sign out ┐
 │ This morning, 13 Nov   ▮3 Critical ▮5 High ▮9 Medium ...  │            │
 │ [Search] [Category▾] [Risk▾] [Source▾] [Dates] [ATT&CK▾]  │ Source     │
 │ ▌ Critical  Title of story                               │ health     │
@@ -274,6 +274,7 @@ All components are framework-neutral. Every interactive element has a 3 px ink f
 - **Story row:** spine, risk chip, title linked to the original source, source names, publication time, categories, ATT&CK tags, a summary only where FR-8.8 permits it, and the attribution or licence line (FR-8.5, FR-8.12). Variants:
   - *Headline-only:* for "all rights reserved" and headline-and-link sources. It has no summary.
   - *Related:* stories that share a CVE are grouped under a "Related: CVE-…" disclosure.
+- **Product links:** when the content-rights gate permits modified text and the product can be identified conservatively from a vulnerability headline, the dashboard, email, and Slack link the product name to the original record. Identify the label as prepared by Good Morning Breach, link the original record separately, and label its source as the original record source. Keep the CVE ID in the story metadata. Otherwise show the headline unchanged.
 - **Risk count bar:** five segments sized by count, each labelled with its number and word.
 - **Admin warning:** a warning-container banner that names the failing source and how long it has been failing (FR-8.7).
 - **Empty state:** "No new stories at or above Medium since 07:00 yesterday. Change your minimum risk in Alert settings."

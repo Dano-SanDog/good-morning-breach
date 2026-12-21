@@ -71,6 +71,7 @@ func TestConditionalSourceNeedsStoryApproval(t *testing.T) {
 	if got := Gate(raw, []Source{cond}); got.Excerpt != "" {
 		t.Fatalf("unapproved conditional story showed an excerpt: %+v", got)
 	}
+
 	cond.Approved = true
 	if got := Gate(raw, []Source{cond}); got.Excerpt != "E" || got.Summary != "" {
 		t.Fatalf("approved conditional: %+v", got)
@@ -83,5 +84,38 @@ func TestConditionalSourceNeedsStoryApproval(t *testing.T) {
 	if !MayHoldExcerpt(Source{Policy: PolicyVerbatimExcerpt, Rights: RightsConditional}) ||
 		MayHoldExcerpt(Source{Policy: PolicyHeadlineLink, Rights: RightsConditional}) {
 		t.Fatal("storage rule wrong")
+	}
+}
+
+func TestProductLabelRequiresPermissionAndAnIdentifiableProduct(t *testing.T) {
+	raw := Raw{
+		Title: "CVE-2026-156317: Floci 1.5.8 before 2.7.0 contains a vulnerability in Lambda hot-reload",
+		URL:   "https://nvd.nist.gov/vuln/detail/CVE-2026-156317",
+	}
+	allowed := src(PolicySystemSummary, RightsLicensed)
+	if got := Gate(raw, []Source{allowed}); got.LinkLabel != "Floci" || got.Title != raw.Title {
+		t.Fatalf("allowed product label: %+v", got)
+	}
+	for _, sources := range [][]Source{
+		nil,
+		{src(PolicyHeadlineLink, RightsLicensed)},
+		{src(PolicyVerbatimExcerpt, RightsLicensed)},
+		{allowed, src(PolicyHeadlineLink, RightsLicensed)},
+		{{Policy: PolicySystemSummary, Rights: RightsConditional}},
+	} {
+		if got := Gate(raw, sources); got.LinkLabel != "" {
+			t.Fatalf("restricted sources exposed label: %+v", got)
+		}
+	}
+	for _, title := range []string{
+		"CVE-2026-156317: A vulnerability in Floci 1.5.8 allows access",
+		"CVE-2026-156317: Up to version 1.5.8 of Floci has a vulnerability",
+		"CVE-2026-156317: Floci 1.5.8 is not affected by the vulnerability",
+		"CVE-2026-156317: Floci update released",
+		"CVE-2026-156317",
+	} {
+		if got := Gate(Raw{Title: title}, []Source{allowed}); got.LinkLabel != "" || got.Title != title {
+			t.Errorf("ambiguous title %q: %+v", title, got)
+		}
 	}
 }

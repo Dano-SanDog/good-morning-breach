@@ -53,6 +53,7 @@ test("renders story titles as text and rejects unsafe external links", () => {
         id: 1,
         title: "<b>untrusted</b>",
         url: "javascript:alert(1)",
+        linkLabel: "",
         excerpt: "",
         sources: ["CERT-EU"],
         attributions: ["Source: CERT-EU"],
@@ -70,6 +71,26 @@ test("renders story titles as text and rejects unsafe external links", () => {
   expect(markup).not.toContain("<a ");
   expect(getSafeExternalURL("https://example.org/advisory")?.hostname).toBe("example.org");
   expect(getSafeExternalURL("https://trusted.example@evil.example/")).toBeNull();
+});
+
+test("renders a product label as a source link and identifies its origin", () => {
+  const parsed = parseStories({
+    stories: [{
+      id: 1, title: "Long vulnerability headline", linkLabel: "Floci",
+      url: "https://nvd.nist.gov/vuln/detail/CVE-2026-156317",
+      sources: ["NVD Critical CVEs"], attributions: [], publishedAt: null,
+      categories: ["Vulnerability"], risk: "High", sentiment: "Negative",
+      attackTechniques: [], cves: ["CVE-2026-156317"], related: [],
+    }],
+  });
+  expect(parsed).not.toBeNull();
+  if (!parsed) throw new Error("story was rejected");
+  const markup = renderToStaticMarkup(createElement(ExternalStoryLink, { story: parsed[0] }));
+  expect(markup).toContain('href="https://nvd.nist.gov/vuln/detail/CVE-2026-156317"');
+  expect(markup).toContain(">Floci</a>");
+  expect(markup).toContain("Product label by Good Morning Breach.");
+  expect(markup).toContain("Original record");
+  expect(markup).not.toContain("Long vulnerability headline");
 });
 
 test("parses analysis labels as plain text and rejects invalid score values", () => {
