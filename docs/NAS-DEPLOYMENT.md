@@ -225,7 +225,7 @@ PrivateTmp=true
 WantedBy=multi-user.target
 ```
 
-`/etc/systemd/system/gmb-collect.service` and `.timer` (the hourly one-shot, equivalent to the macOS LaunchAgent; the server also collects while running, and both use a database advisory lock):
+**Optional:** `/etc/systemd/system/gmb-collect.service` and `.timer` (the hourly one-shot, equivalent to the macOS LaunchAgent). Skip them if you like: `gmb-server.service` alone is sufficient, because the server collects on its own built-in scheduler (at startup and while running, honoring each source's poll interval). If you install both, they share a database advisory lock. Only `gmb-server.service` is guaranteed to exist; other steps mention the timer only "if installed".
 
 ```ini
 # gmb-collect.service
@@ -258,7 +258,8 @@ Enable and check:
 
 ```sh
 sudo systemctl daemon-reload
-sudo systemctl enable --now gmb-server.service gmb-collect.timer
+sudo systemctl enable --now gmb-server.service
+sudo systemctl enable --now gmb-collect.timer   # only if you created the optional collect units
 systemctl status gmb-server --no-pager
 journalctl -u gmb-server -n 30 --no-pager
 sudo -u gmb env $(sudo cat /etc/gmb/server.env | xargs) gb-smtptest -verify-only   # checks SMTP login; use -to recipient@example.org to send a test
@@ -299,7 +300,7 @@ If connection is refused, check the service/listener first. If it times out, che
 
 ## 10. Backups and restore test
 
-On the VM, a daily dump by the `gmb` user (peer authentication, no password):
+**Optional automation.** The `gmb-backup.service` and `.timer` below are not required and may not exist on your VM. Nothing else in this guide depends on them; the Upgrading steps take their own backup with `pg_dump`. To dump manually or from your own cron job, use the README "Backup and restore" recipe. To automate on the VM, a daily dump by the `gmb` user (peer authentication, no password):
 
 ```sh
 sudo install -d -o gmb -g gmb -m 0700 /var/backups/gmb
@@ -334,13 +335,39 @@ sudo -u gmb psql good_morning_breach_restore -c 'SELECT count(*) FROM stories; S
 sudo -u gmb dropdb good_morning_breach_restore
 ```
 
+### Upgrading
+
+Take a backup that does not depend on any systemd unit, and stop if it fails. Run as your own login user (the dump lands in your home directory, mode `0600`); `set -e` in a subshell means a failed `pg_dump` aborts before the migration:
+
+```sh
+( set -e
+  umask 077
+  mkdir -p "$HOME/gmb-backups"
+  sudo -u gmb pg_dump --format=custom good_morning_breach > "$HOME/gmb-backups/gmb-pre-migrate-$(date +%F-%H%M).dump"
+  test -s "$(ls -1t "$HOME"/gmb-backups/gmb-pre-migrate-*.dump | head -n 1)"
+  sudo install -o root -g root -m 0755 /tmp/gb-* /usr/local/bin/   # new binaries copied to /tmp (step 3)
+  sudo -u gmb env GB_MIGRATION_DATABASE_URL='host=/var/run/postgresql dbname=good_morning_breach user=gmb' gb-migrate
+  sudo systemctl restart gmb-server.service
+)
+```
+
+Then verify:
+
+```sh
+systemctl is-active gmb-server.service
+sudo -u gmb psql good_morning_breach -c 'SELECT max(version) FROM schema_migrations;'
+journalctl -u gmb-server -n 50 --no-pager
+```
+
+The version should match the newest migration in the release, and the journal should show a clean start and a collection check. The server collects by itself; if you installed the optional collect timer, `systemctl list-timers gmb-collect.timer` should also show it. Copy the dump off the VM and keep the data key and SMTP password backups separate (above).
+
 ## 11. Cutover checklist
 
 1. Mac: server stopped, collection LaunchAgent unloaded (step 5), so two machines never send duplicate alerts. Do not restart either on the Mac afterwards.
 2. VM: database restored, `gb-migrate` run, data key and SMTP password in place with the right modes (steps 5 and 7).
-3. `systemctl status gmb-server gmb-collect.timer`; `journalctl -u gmb-server` shows a clean start and a collection check.
+3. `systemctl status gmb-server --no-pager` (and `gmb-collect.timer` if you installed it); `journalctl -u gmb-server` shows a clean start and a collection check; `SELECT max(version) FROM schema_migrations;` matches the release.
 4. Open the direct HTTPS address from a trusted home-LAN device (step 9), with no tunnel, and sign in; confirm stories, users, alert settings, and password-reset links work.
-5. Admin source-health panel: sources collecting; run `sudo systemctl start gmb-collect.service` once.
+5. Admin source-health panel: sources collecting. To force a collection, run `sudo -u gmb env $(sudo cat /etc/gmb/server.env | xargs) gb-collect` (or `sudo systemctl start gmb-collect.service` if you installed the optional unit).
 6. Email: trigger a password reset to your own account, or set your alert time a few minutes ahead, and confirm the email arrives with the embedded logo.
 7. Slack: in Alert settings, replace nothing; re-save your own webhook to send a test message, and confirm the next alert reaches Slack (a failing decrypt means the data key was not copied correctly). Check the Slack alert shows the logo: it loads from `raw.githubusercontent.com` (`alerting.SlackLogoURL`), which works only while the repository is public and the file is on `main`.
 8. Reboot the VM and then the NAS; confirm VMM auto-starts the VM and the services return without action.
@@ -348,7 +375,7 @@ sudo -u gmb dropdb good_morning_breach_restore
 
 ## 12. Rollback
 
-Until you are confident, keep the Mac's database untouched (the dump is read-only). To roll back: `sudo systemctl disable --now gmb-server.service gmb-collect.timer` on the VM, then on the Mac reload the LaunchAgent (`scripts/install-macos-collection-agent.sh`) and start the server. Alerts sent from the VM during the trial are not recorded on the Mac, so users may receive one repeated alert. If you want to keep VM changes, take a new dump on the VM and restore it on the Mac as in README "Backup and restore".
+Until you are confident, keep the Mac's database untouched (the dump is read-only). To roll back: `sudo systemctl disable --now gmb-server.service` on the VM (plus `gmb-collect.timer` if you installed it), then on the Mac reload the LaunchAgent (`scripts/install-macos-collection-agent.sh`) and start the server. Alerts sent from the VM during the trial are not recorded on the Mac, so users may receive one repeated alert. If you want to keep VM changes, take a new dump on the VM and restore it on the Mac as in README "Backup and restore".
 
 ## Not verified
 
