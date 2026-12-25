@@ -70,6 +70,7 @@ type Story = {
   categories: string[];
   risk: "Critical" | "High" | "Medium" | "Low" | "Informational";
   sentiment: "Negative" | "Neutral" | "Positive";
+  zeroDay: boolean;
   attackTechniques: AttackTechnique[];
   cves: string[];
   related: RelatedStory[];
@@ -202,6 +203,7 @@ export function parseStories(value: unknown): Story[] | null {
       categories: item.categories,
       risk: item.risk,
       sentiment: item.sentiment,
+      zeroDay: item.zeroDay === true,
       attackTechniques: item.attackTechniques,
       cves: item.cves,
       related: item.related,
@@ -1247,6 +1249,7 @@ export function App() {
                   <ExternalStoryLink story={story} />
                   <div className="story-analysis">
                     <span className={`risk-chip risk-${story.risk.toLowerCase()}`}>Risk: {story.risk}</span>
+                    {story.zeroDay ? <span className="sentiment-label"><strong>Zero day</strong></span> : null}
                     <span className="sentiment-label">Tone: {story.sentiment}</span>
                     {story.categories.map((category) => (
                       <span className="tag-chip" key={category}>{category}</span>

@@ -131,6 +131,7 @@ func slackLink(rawURL, label string) string {
 
 // RenderSlack builds the Slack alert from already rights-gated stories.
 func RenderSlack(stories []Story, settings Settings, now time.Time) (string, error) {
+	stories, zeroDays := OrderZeroDays(stories)
 	location, err := time.LoadLocation(settings.TimeZone)
 	if err != nil {
 		return "", fmt.Errorf("load alert time zone: %w", err)
@@ -153,7 +154,10 @@ func RenderSlack(stories []Story, settings Settings, now time.Time) (string, err
 	fmt.Fprintf(&out, "%d new %s at or above %s, highest risk first.\n",
 		len(stories), noun, slackText(settings.MinimumRisk, 20))
 	anyTechniques := false
-	for _, story := range stories {
+	for index, story := range stories {
+		if title := sectionTitle(index, zeroDays); title != "" {
+			fmt.Fprintf(&out, "\n*%s*\n", slackText(title, 100))
+		}
 		label := story.Title
 		sourceLabel := "Source"
 		if story.LinkLabel != "" {

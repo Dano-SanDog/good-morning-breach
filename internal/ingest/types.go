@@ -23,6 +23,7 @@ type Format string
 
 const (
 	FormatRSS              Format = "rss"
+	FormatRSSExploitCues   Format = "rss_exploit_cues"
 	FormatCISAKEV          Format = "cisa_kev_json"
 	FormatGitHubAdvisories Format = "github_advisories_json"
 	FormatNVD              Format = "nvd_json"
@@ -64,7 +65,7 @@ func (s Source) Validate() error {
 		return errors.New("source poll interval must be positive")
 	}
 	switch s.Format {
-	case FormatRSS, FormatCISAKEV, FormatGitHubAdvisories, FormatNVD, FormatHIBPBreaches, FormatHackerNews, FormatNYDFSLetters:
+	case FormatRSS, FormatRSSExploitCues, FormatCISAKEV, FormatGitHubAdvisories, FormatNVD, FormatHIBPBreaches, FormatHackerNews, FormatNYDFSLetters:
 	default:
 		return errors.New("source format is invalid")
 	}
@@ -99,6 +100,9 @@ type Item struct {
 	CanonicalURL string
 	Excerpt      string // plain-text verbatim prefix; set only for sources whose rights permit it
 	PublishedAt  *time.Time
+	// ZeroDayHint is set when the source text, read transiently and never stored,
+	// says the flaw is exploited in the wild.
+	ZeroDayHint bool
 }
 
 type Run struct {

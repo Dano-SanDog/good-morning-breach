@@ -92,6 +92,7 @@ type Story struct {
 	Risk         string
 	Sentiment    string
 	Techniques   []Technique
+	ZeroDay      bool
 }
 
 type Store interface {

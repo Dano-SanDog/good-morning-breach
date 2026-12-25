@@ -512,6 +512,7 @@ func (s *IdentityStore) ListStories(ctx context.Context, filter identity.StoryFi
 		jsonb_agg(DISTINCT jsonb_build_object('policy', data_sources.content_policy, 'rights', data_sources.rights_class, 'approved', stories.excerpt_approved_at IS NOT NULL)),
 		stories.risk,
 		stories.sentiment,
+		stories.zero_day,
 		array_agg(DISTINCT categories.name ORDER BY categories.name),
 		COALESCE(
 			(SELECT jsonb_agg(jsonb_build_object(
@@ -583,6 +584,7 @@ func (s *IdentityStore) ListStories(ctx context.Context, filter identity.StoryFi
 			&rightsJSON,
 			&story.Risk,
 			&story.Sentiment,
+			&story.ZeroDay,
 			&story.Categories,
 			&attackTechniquesJSON,
 			&story.CVEs,

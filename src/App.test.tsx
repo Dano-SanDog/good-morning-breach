@@ -61,6 +61,7 @@ test("renders story titles as text and rejects unsafe external links", () => {
         categories: ["Other"],
         risk: "Informational",
         sentiment: "Neutral",
+        zeroDay: false,
         attackTechniques: [],
         cves: [],
         related: [],

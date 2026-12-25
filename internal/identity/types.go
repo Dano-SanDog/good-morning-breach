@@ -99,6 +99,7 @@ type Story struct {
 	Categories       []string          `json:"categories"`
 	Risk             string            `json:"risk"`
 	Sentiment        string            `json:"sentiment"`
+	ZeroDay          bool              `json:"zeroDay"`
 	AttackTechniques []AttackTechnique `json:"attackTechniques"`
 	CVEs             []string          `json:"cves"`
 	Related          []RelatedStory    `json:"related"`

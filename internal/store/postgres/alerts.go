@@ -112,15 +112,16 @@ func (s *AlertStore) StoriesForAlert(ctx context.Context, risks []string, since,
 			'[]'::jsonb
 		),
 		COALESCE((SELECT array_agg(story_cves.cve_id ORDER BY story_cves.cve_id)
-			FROM story_cves WHERE story_cves.story_id = stories.id), '{}'::text[])
+			FROM story_cves WHERE story_cves.story_id = stories.id), '{}'::text[]),
+		stories.zero_day
 		FROM stories
 		JOIN story_sources ON story_sources.story_id = stories.id
 		JOIN data_sources ON data_sources.id = story_sources.source_id
 		JOIN story_categories ON story_categories.story_id = stories.id
 		JOIN categories ON categories.id = story_categories.category_id
-		WHERE stories.created_at > $1 AND stories.created_at <= $2 AND stories.risk = ANY($3)
+		WHERE stories.created_at > $1 AND stories.created_at <= $2 AND (stories.risk = ANY($3) OR stories.zero_day)
 		GROUP BY stories.id
-		ORDER BY CASE stories.risk
+		ORDER BY stories.zero_day DESC, CASE stories.risk
 			WHEN 'Critical' THEN 0 WHEN 'High' THEN 1 WHEN 'Medium' THEN 2 WHEN 'Low' THEN 3 ELSE 4
 		END,
 		COALESCE(stories.published_at, stories.created_at) DESC, stories.id DESC
@@ -135,7 +136,7 @@ func (s *AlertStore) StoriesForAlert(ctx context.Context, risks []string, since,
 		var techniquesJSON, rightsJSON []byte
 		var raw contentrights.Raw
 		if err := rows.Scan(&story.ID, &raw.Title, &raw.URL, &raw.Excerpt, &story.PublishedAt, &story.Sources, &story.Attributions,
-			&rightsJSON, &story.Risk, &story.Sentiment, &story.Categories, &techniquesJSON, &story.CVEs); err != nil {
+			&rightsJSON, &story.Risk, &story.Sentiment, &story.Categories, &techniquesJSON, &story.CVEs, &story.ZeroDay); err != nil {
 			return nil, fmt.Errorf("scan alert story: %w", err)
 		}
 		rights, err := contentrights.ParseSources(rightsJSON)

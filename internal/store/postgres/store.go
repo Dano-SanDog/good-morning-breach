@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	currentAnalysisVersion       = 2
+	currentAnalysisVersion       = 3
 	analysisBatchSize            = 100
 	collectionLockID       int64 = 0x47424d434f4c4c
 )
@@ -201,15 +201,16 @@ func (s *Store) CompleteCollection(ctx context.Context, source ingest.Source, ru
 
 	for _, item := range items {
 		var storyID int64
-		err := tx.QueryRow(queryCtx, `INSERT INTO stories (canonical_url, title, published_at, excerpt)
-			VALUES ($1, $2, $3, NULLIF($4, ''))
+		err := tx.QueryRow(queryCtx, `INSERT INTO stories (canonical_url, title, published_at, excerpt, zero_day_hint)
+			VALUES ($1, $2, $3, NULLIF($4, ''), $5)
 			ON CONFLICT (canonical_url) DO UPDATE SET
+				zero_day_hint = stories.zero_day_hint OR EXCLUDED.zero_day_hint,
 				title = EXCLUDED.title,
 				excerpt = COALESCE(EXCLUDED.excerpt, stories.excerpt),
 				published_at = COALESCE(EXCLUDED.published_at, stories.published_at),
 				updated_at = clock_timestamp()
 			RETURNING id`,
-			item.CanonicalURL, item.Title, item.PublishedAt, item.Excerpt,
+			item.CanonicalURL, item.Title, item.PublishedAt, item.Excerpt, item.ZeroDayHint,
 		).Scan(&storyID)
 		if err != nil {
 			return 0, fmt.Errorf("upsert story: %w", err)
@@ -318,9 +319,10 @@ func (s *Store) saveStoryAnalysis(ctx context.Context, tx pgx.Tx, storyID int64,
 
 	tag, err := tx.Exec(ctx, `UPDATE stories SET
 		risk = $2, sentiment = $3, analysis_version = $4,
-		analysis_engine = $5, analysis_confidence = $6, updated_at = clock_timestamp()
+		analysis_engine = $5, analysis_confidence = $6,
+		zero_day = $7 OR zero_day_hint, updated_at = clock_timestamp()
 		WHERE id = $1`, storyID, analysis.Risk, analysis.Sentiment, currentAnalysisVersion,
-		string(analysis.Engine), analysis.Confidence)
+		string(analysis.Engine), analysis.Confidence, analysis.ZeroDay)
 	if err != nil {
 		return fmt.Errorf("update story analysis: %w", err)
 	}

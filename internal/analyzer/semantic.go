@@ -180,6 +180,7 @@ func baselineResult(index *AttackIndex, input Input) Result {
 	result := Analyze(input.Title)
 	result.AttackTechniques = index.Match(input.Title)
 	result.CVEs = ExtractCVEs(input.Title)
+	applyZeroDay(&result, input)
 	result.Engine = EngineBaseline
 	return result
 }
@@ -258,7 +259,7 @@ func analyzeSemantic(index *AttackIndex, input Input) (Result, bool) {
 		confidence = 100
 	}
 
-	return Result{
+	result := Result{
 		Categories:       categories,
 		Risk:             risk,
 		Sentiment:        semanticSentiment(title, categories, negated),
@@ -266,7 +267,9 @@ func analyzeSemantic(index *AttackIndex, input Input) (Result, bool) {
 		CVEs:             cves,
 		Engine:           EngineSemantic,
 		Confidence:       confidence,
-	}, true
+	}
+	applyZeroDay(&result, input)
+	return result, true
 }
 
 func semanticRisk(title string, categories []string, negated bool, floor Risk) Risk {

@@ -45,6 +45,7 @@ type storyView struct {
 	ChipColor    string
 	CVEList      string
 	Related      []relatedView
+	Section      string
 }
 
 type relatedView struct {
@@ -138,7 +139,8 @@ var htmlTemplate = template.Must(template.New("alert").Parse(`<!doctype html>
 <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0"><tr><td align="center" style="text-align:center;padding:0 0 12px"><img src="cid:good-morning-breach-logo" width="300" alt="Good Morning Breach" style="width:300px;max-width:100%;height:auto;border:0;vertical-align:middle"></td></tr></table>
 <p style="font-size:12px;text-align:right;margin:0 0 8px;color:#4E4A6B;overflow-wrap:anywhere">{{.Origin}}</p>
 <p style="margin:0 0 16px;color:#4E4A6B">{{.Heading}}</p>
-{{range .Stories}}<div style="border-left:6px solid {{.ChipColor}};padding:8px 12px;margin:0 0 16px;border-top:1px solid #D9D7E5">
+{{range .Stories}}{{if .Section}}<h2 style="font-size:19px;margin:16px 0 8px;color:#1D1A3B">{{.Section}}</h2>
+{{end}}<div style="border-left:6px solid {{.ChipColor}};padding:8px 12px;margin:0 0 16px;border-top:1px solid #D9D7E5">
 <span style="background:{{.ChipColor}};color:#FFFFFF;font-size:13px;font-weight:700;padding:2px 6px;border-radius:3px">{{.Risk}}</span>
 <div style="font-size:18px;font-weight:600;margin:6px 0">{{if .Link.URL}}<a href="{{.Link.URL}}" style="color:#2E2A8C">{{.Link.Text}}</a>{{else}}{{.Link.Text}}{{end}}</div>
 {{if .LinkLabel}}<div style="font-size:13px;color:#4E4A6B">Product label by Good Morning Breach. {{if .Link.URL}}<a href="{{.Link.URL}}" style="color:#2E2A8C">Original record</a>{{end}}</div>{{end}}
@@ -159,6 +161,7 @@ var htmlTemplate = template.Must(template.New("alert").Parse(`<!doctype html>
 
 // Render builds the alert from already filtered, sorted, and rights-gated stories.
 func Render(stories []Story, settings Settings, now time.Time) (Message, error) {
+	stories, zeroDays := OrderZeroDays(stories)
 	location, err := time.LoadLocation(settings.TimeZone)
 	if err != nil {
 		return Message{}, fmt.Errorf("load alert time zone: %w", err)
@@ -178,13 +181,17 @@ func Render(stories []Story, settings Settings, now time.Time) (Message, error) 
 		}
 		subject = fmt.Sprintf("Good Morning Breach: %d %s, highest risk %s", len(stories), noun, stories[0].Risk)
 		heading = fmt.Sprintf("%d new %s at or above %s, highest risk first.", len(stories), noun, settings.MinimumRisk)
+		if zeroDays > 0 {
+			subject = fmt.Sprintf("Good Morning Breach: %d zero-day, %d %s", zeroDays, len(stories), noun)
+			heading = fmt.Sprintf("%d new %s. Zero days are always shown; other stories are at or above %s, highest risk first.", len(stories), noun, settings.MinimumRisk)
+		}
 	}
 
 	views := make([]storyView, 0, len(stories))
 	var text strings.Builder
 	text.WriteString(origin + "\n" + heading + "\n")
 	anyTechniques := false
-	for _, original := range stories {
+	for index, original := range stories {
 		story := original
 		story.Techniques = nil
 		for _, technique := range original.Techniques {
@@ -215,6 +222,7 @@ func Render(stories []Story, settings Settings, now time.Time) (Message, error) 
 			CategoryList: plainList(story.Categories, 60),
 			Preview:      plain(story.Excerpt, 500),
 			ChipColor:    chipColors[story.Risk],
+			Section:      sectionTitle(index, zeroDays),
 			CVEList:      strings.Join(validCVEs(story.CVEs), ", "),
 		}
 		for _, related := range story.Related {
@@ -228,6 +236,9 @@ func Render(stories []Story, settings Settings, now time.Time) (Message, error) 
 		}
 		views = append(views, view)
 
+		if view.Section != "" {
+			text.WriteString("\n== " + view.Section + " ==\n")
+		}
 		fmt.Fprintf(&text, "\n[%s] %s\n", story.Risk, view.Link.Text)
 		if view.Link.URL != "" {
 			text.WriteString(view.Link.URL + "\n")
