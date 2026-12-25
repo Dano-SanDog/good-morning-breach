@@ -222,7 +222,7 @@ pg_dump --format=custom --host=127.0.0.1 --username=YOUR_DB_OWNER \
 ls -1t ~/gmb-backups/gmb-*.dump | tail -n +15 | xargs rm -f
 ```
 
-Copy the data key and password file again whenever they change. Restore into an empty database, then run the migrator, which re-applies the `gb_app` grants and refuses a database newer than the binary:
+Copy the data key and password file again whenever they change. Restore into an empty database, then run the migrator, which refuses a database newer than the binary. The migrator does not re-create grants (it skips applied migrations), so restore with privileges (no `--no-privileges`); see "Restoring `gb_app` privileges" in `docs/NAS-DEPLOYMENT.md` if they are missing:
 
 ```sh
 createdb good_morning_breach_restore

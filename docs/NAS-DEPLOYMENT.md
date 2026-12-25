@@ -108,7 +108,28 @@ sudo -u gmb env GB_MIGRATION_DATABASE_URL='host=/var/run/postgresql dbname=good_
 shred -u /tmp/data-key /tmp/smtp-password /tmp/gmb-final.dump
 ```
 
-Where the data key lives: Go's `os.UserConfigDir()` is `$HOME/.config` on Linux; with `HOME=/var/lib/gmb` that is the path above. The directory must be `0700` and the file `0600`, or the server refuses to start. `gb-migrate` re-applies the `gb_app` grants and refuses a database newer than the binary. (A fresh install instead: skip the dump and run `sudo -u gmb ... gb-bootstrap` after migrating.)
+Where the data key lives: Go's `os.UserConfigDir()` is `$HOME/.config` on Linux; with `HOME=/var/lib/gmb` that is the path above. The directory must be `0700` and the file `0600`, or the server refuses to start. `gb-migrate` applies only migrations not yet recorded in `schema_migrations`, so it does **not** recreate grants that a restore dropped (for example with `pg_restore --no-privileges`); it refuses a database newer than the binary. Do not restore with `--no-privileges` (`-x`). If you did, or the grants are missing for any reason, follow "Restoring `gb_app` privileges" below. (A fresh install instead: skip the dump and run `sudo -u gmb ... gb-bootstrap` after migrating.)
+
+### Restoring `gb_app` privileges
+
+Migrations run once. Recording a migration in `schema_migrations` does not re-run its `GRANT` statements, so a restore that skipped privileges leaves `gb_app` without access (symptom: `permission denied for table ...`). Never edit `schema_migrations` or replay old migrations to fix this.
+
+The role `gb_app` must exist before `pg_restore` (step 4). Restore with privileges: keep `--no-owner`, omit `--no-privileges`/`-x`, and take the dump without `-x` too. If the data is already restored without ACLs, replay only the ACL entries from the same dump:
+
+```sh
+pg_restore --list /tmp/gmb-final.dump | grep -E '^[0-9]+; [0-9]+ [0-9]+ ACL ' > /tmp/acl.list
+test -s /tmp/acl.list   # empty means the dump has no ACLs: take a new dump without -x
+sudo -u gmb pg_restore --exit-on-error --no-owner --use-list=/tmp/acl.list --dbname=good_morning_breach /tmp/gmb-final.dump
+rm /tmp/acl.list
+```
+
+Verify, and confirm `gb_app` is still least-privilege:
+
+```sh
+sudo -u gmb psql good_morning_breach -Atc "SELECT has_table_privilege('gb_app','stories','SELECT'), has_table_privilege('gb_app','stories','TRUNCATE'), has_table_privilege('gb_app','schema_migrations','INSERT')"
+```
+
+Expected: `t|f|f`. Run `\dp` for the full listing, then restart the services. If the dump has no ACLs, re-dump the source database without `-x` and restore into an empty database.
 
 ## 6. TLS certificate
 

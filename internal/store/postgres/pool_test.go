@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -21,6 +22,125 @@ func TestValidateLocalHost(t *testing.T) {
 		if err := validateLocalHost(host); err == nil {
 			t.Errorf("validateLocalHost(%q) unexpectedly succeeded", host)
 		}
+	}
+}
+
+func clearPGEnv(t *testing.T) {
+	t.Helper()
+	for _, name := range []string{"PGPASSWORD", "PGSERVICE", "PGSERVICEFILE", "PGPASSFILE", "PGHOST", "PGUSER", "PGDATABASE", "PGPORT"} {
+		t.Setenv(name, "")
+	}
+	t.Setenv("HOME", t.TempDir())
+}
+
+func writePassfile(t *testing.T, mode os.FileMode) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), ".pgpass")
+	line := "127.0.0.1:5432:good_morning_breach:gb_app:from-pgpass\nlocalhost:5432:good_morning_breach:gb_app:from-pgpass\n"
+	if err := os.WriteFile(path, []byte(line), mode); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, mode); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PGPASSFILE", path)
+	return path
+}
+
+const localDSN = "host=127.0.0.1 dbname=good_morning_breach user=gb_app sslmode=disable"
+
+func TestParseLocalConfigAllowsProtectedPgpass(t *testing.T) {
+	clearPGEnv(t)
+	writePassfile(t, 0o600)
+	config, err := parseLocalConfig(localDSN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config.ConnConfig.Password != "from-pgpass" {
+		t.Fatal("password from .pgpass was not used")
+	}
+	for _, dsn := range []string{
+		"postgres://gb_app@127.0.0.1/good_morning_breach?sslmode=disable",
+		"host=/var/run/postgresql dbname=good_morning_breach user=gb_app",
+	} {
+		if _, err := parseLocalConfig(dsn); err != nil {
+			t.Errorf("%q: %v", dsn, err)
+		}
+	}
+}
+
+func TestParseLocalConfigUnixSocketPeerAuth(t *testing.T) {
+	clearPGEnv(t)
+	config, err := parseLocalConfig("host=/var/run/postgresql dbname=good_morning_breach user=gmb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config.ConnConfig.Password != "" {
+		t.Fatal("peer authentication must not need a password")
+	}
+}
+
+func TestParseLocalConfigRejectsUnprotectedPgpass(t *testing.T) {
+	clearPGEnv(t)
+	writePassfile(t, 0o644)
+	if _, err := parseLocalConfig(localDSN); err == nil {
+		t.Fatal("group/world-readable .pgpass was accepted")
+	}
+}
+
+func TestParseLocalConfigRejectsPasswordSources(t *testing.T) {
+	serviceFile := filepath.Join(t.TempDir(), "pg_service.conf")
+	if err := os.WriteFile(serviceFile, []byte("[gmb]\nhost=127.0.0.1\ndbname=good_morning_breach\nuser=gb_app\npassword=svc-secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]struct {
+		dsn string
+		env map[string]string
+	}{
+		"url userinfo":     {dsn: "postgres://gb_app:url-secret@127.0.0.1/good_morning_breach"},
+		"url query":        {dsn: "postgres://gb_app@127.0.0.1/good_morning_breach?password=url-secret"},
+		"keyword":          {dsn: localDSN + " password=kw-secret"},
+		"empty keyword":    {dsn: localDSN + " password="},
+		"passfile keyword": {dsn: localDSN + " passfile=/tmp/other"},
+		"service keyword":  {dsn: localDSN + " service=gmb servicefile=" + serviceFile},
+		"PGPASSWORD":       {dsn: localDSN, env: map[string]string{"PGPASSWORD": "env-secret"}},
+		"PGSERVICE":        {dsn: localDSN, env: map[string]string{"PGSERVICE": "gmb", "PGSERVICEFILE": serviceFile}},
+		"PGSERVICEFILE":    {dsn: localDSN, env: map[string]string{"PGSERVICEFILE": serviceFile}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			clearPGEnv(t)
+			writePassfile(t, 0o600)
+			for k, v := range tc.env {
+				t.Setenv(k, v)
+			}
+			_, err := parseLocalConfig(tc.dsn)
+			if err == nil {
+				t.Fatal("password source was accepted")
+			}
+			for _, secret := range []string{"url-secret", "kw-secret", "env-secret", "svc-secret"} {
+				if strings.Contains(err.Error(), secret) {
+					t.Fatalf("error leaks credential: %v", err)
+				}
+			}
+		})
+	}
+}
+
+func TestParseLocalConfigValidatesAllHosts(t *testing.T) {
+	clearPGEnv(t)
+	for _, dsn := range []string{
+		"host=db.example.com dbname=x user=gb_app",
+		"host=127.0.0.1,db.example.com dbname=x user=gb_app",
+		"host=/var/run/postgresql,192.168.1.10 dbname=x user=gb_app",
+		"postgres://gb_app@127.0.0.1,db.example.com/x",
+	} {
+		if _, err := parseLocalConfig(dsn); err == nil {
+			t.Errorf("%q: non-local host accepted", dsn)
+		}
+	}
+	if _, err := parseLocalConfig("host=127.0.0.1,localhost,::1 dbname=x user=gb_app sslmode=disable"); err != nil {
+		t.Fatal(err)
 	}
 }
 
