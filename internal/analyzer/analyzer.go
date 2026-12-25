@@ -26,6 +26,7 @@ type Result struct {
 	Sentiment        Sentiment
 	AttackTechniques []AttackTechnique
 	CVEs             []string
+	ZeroDay          bool
 	Engine           Engine
 	Confidence       int
 }

@@ -145,6 +145,18 @@ Factual details not confirmed: the official NVD rate-limit page is JavaScript-re
 
 Legal questions not researched: the EU press publishers' right (DSM Directive Art. 15) over snippets, which matters if any user is in the EU; the outcome of the AP v. Meltwater appeal; and whether a small group of named users (as opposed to the owner alone) satisfies "personal use" clauses. The last question decides whether BleepingComputer, ransomware.live v2 and OpenPhish could ever move above headline-only.
 
+## Zero-day sources (checked 2026-12-24)
+
+| Source | Verdict | Reason |
+|---|---|---|
+| CISA KEV | Used (already collected) | CC0; every entry is flagged as a zero day |
+| Chrome Releases (FeedBurner Atom) | **YELLOW**, added headline and link only | Google Terms, no open licence; post text is scanned transiently for "exploit exists in the wild" and never stored |
+| Microsoft MSRC | Skipped | No reliable exploited field in the RSS feed, CVRF files exceed the 10 MiB cap, API terms limit use to an intended scenario |
+| Apple security notes | Skipped | No official feed; site terms forbid copying to networked computers and limit automated access |
+| Project Zero in-the-wild sheet and blog | Skipped | Sheet export redirects and no licence established |
+| CISA emergency directives | Skipped | No dedicated feed; KEV covers the signal |
+| CERT/CC vulnerability notes | Skipped | SEI terms allow personal display only; reuse unclear |
+
 ## Conclusion
 
 The license landscape divides less along open versus closed than along sharing versus personal grants. For a private non-commercial service, the controlling question for each source is no longer "may I make money from this?" It is "may I show this to someone other than myself, and may I rewrite it?" Government CERTs, MITRE, CC0 and CC BY datasets, and the NC-licensed Radar and ISC content answer yes to both, and they form a launch set strong enough to fill a morning briefing. That set already covers exploited CVEs, scored vulnerabilities, breaches, botnet C2s, Internet outages and ATT&CK mapping. Commercial news outlets and Reddit answer no to at least one of the two questions, so they work best as pointers: the feed links to them, and the analysis runs on the primary source they point to.

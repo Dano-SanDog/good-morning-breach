@@ -525,10 +525,29 @@ func TestExcerptsStoredOnlyWhereRightsPermit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	withExcerpt, _ := normalizeItems(feed, false, Source{ContentPolicy: ContentVerbatimExcerpt}.storesExcerpt())
-	headlineOnly, _ := normalizeItems(feed, false, Source{ContentPolicy: ContentHeadlineLink}.storesExcerpt())
-	reserved, _ := normalizeItems(feed, false, Source{ContentPolicy: ContentFullText, RightsClass: "all_rights_reserved"}.storesExcerpt())
+	withExcerpt, _ := normalizeItems(feed, false, Source{ContentPolicy: ContentVerbatimExcerpt}.storesExcerpt(), false)
+	headlineOnly, _ := normalizeItems(feed, false, Source{ContentPolicy: ContentHeadlineLink}.storesExcerpt(), false)
+	reserved, _ := normalizeItems(feed, false, Source{ContentPolicy: ContentFullText, RightsClass: "all_rights_reserved"}.storesExcerpt(), false)
 	if withExcerpt[0].Excerpt != "Hello world" || headlineOnly[0].Excerpt != "" || reserved[0].Excerpt != "" {
 		t.Fatalf("excerpts = %q, %q, %q", withExcerpt[0].Excerpt, headlineOnly[0].Excerpt, reserved[0].Excerpt)
+	}
+}
+
+func TestNormalizeItemsFlagsExploitedInTheWildWithoutStoringText(t *testing.T) {
+	feed := &gofeed.Feed{Items: []*gofeed.Item{
+		{Title: "Stable Channel Update for Desktop", Link: "https://example.org/a",
+			Content: "<p>Google is aware that an exploit for CVE-2026-1111 exists in the wild.</p>"},
+		{Title: "Beta Channel Update", Link: "https://example.org/b", Content: "<p>Minor fixes.</p>"},
+	}}
+	items, _ := normalizeItems(feed, false, false, true)
+	if !items[0].ZeroDayHint || items[1].ZeroDayHint {
+		t.Fatalf("zero-day hints = %v, %v", items[0].ZeroDayHint, items[1].ZeroDayHint)
+	}
+	if items[0].Excerpt != "" {
+		t.Fatal("scanned text was stored as an excerpt")
+	}
+	plain, _ := normalizeItems(feed, false, false, false)
+	if plain[0].ZeroDayHint {
+		t.Fatal("hint set for a source that is not scanned")
 	}
 }

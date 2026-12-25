@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Dano-SanDog/good-morning-breach/internal/analyzer"
 	"github.com/Dano-SanDog/good-morning-breach/internal/egress"
 	"github.com/Dano-SanDog/good-morning-breach/internal/retention"
 	"github.com/mmcdole/gofeed"
@@ -21,6 +22,7 @@ const (
 	maxFeedBytes         = 10 * 1024 * 1024
 	collectionTimeout    = 30 * time.Second
 	failureRecordTimeout = 5 * time.Second
+	maxCueScanRunes      = 100000
 )
 
 type Result struct {
@@ -170,7 +172,7 @@ func (c *Collector) collectSource(parentCtx context.Context, source Source) (Res
 		if failure != "" {
 			return fail(failure)
 		}
-		items, skipped = normalizeItems(feed, source.CompleteTitles, source.storesExcerpt())
+		items, skipped = normalizeItems(feed, source.CompleteTitles, source.storesExcerpt(), source.Format == FormatRSSExploitCues)
 		received = len(feed.Items)
 	}
 	// Items older than the retention window would be re-created with a fresh
@@ -264,7 +266,7 @@ func (c *Collector) fetchURL(ctx context.Context, address, accept, mediaSubstrin
 	return body, ""
 }
 
-func normalizeItems(feed *gofeed.Feed, completeTitles, withExcerpt bool) ([]Item, int) {
+func normalizeItems(feed *gofeed.Feed, completeTitles, withExcerpt, scanExploitCues bool) ([]Item, int) {
 	items := make([]Item, 0, len(feed.Items))
 	seen := make(map[string]struct{}, len(feed.Items))
 	skipped := 0
@@ -293,6 +295,10 @@ func normalizeItems(feed *gofeed.Feed, completeTitles, withExcerpt bool) ([]Item
 		item := Item{Title: title, CanonicalURL: link}
 		if withExcerpt {
 			item.Excerpt = normalizeExcerpt(feedItem.Description)
+		}
+		if scanExploitCues {
+			text, _ := normalizeText(feedItem.Title+" "+feedItem.Description+" "+feedItem.Content, maxCueScanRunes)
+			item.ZeroDayHint = analyzer.IsZeroDay(text, nil)
 		}
 		if feedItem.PublishedParsed != nil {
 			publishedAt := feedItem.PublishedParsed.UTC()
