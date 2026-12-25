@@ -49,3 +49,43 @@ func TestRenderShowsZeroDaySection(t *testing.T) {
 		t.Fatal("zero-day section shown without zero days")
 	}
 }
+
+func manyStories(zeroDayDuplicates, others int) []Story {
+	var stories []Story
+	for range zeroDayDuplicates {
+		stories = append(stories, Story{Title: "dup", URL: "https://example.org/d", Risk: "High", ZeroDay: true, CVEs: []string{"CVE-2026-1"}})
+	}
+	for i := range others {
+		stories = append(stories, Story{Title: "story", URL: "https://example.org/s", Risk: "High", CVEs: []string{"CVE-2026-9" + string(rune('a'+i))}})
+	}
+	return stories
+}
+
+func TestSelectStoriesDedupesBeforeLimiting(t *testing.T) {
+	// Ten duplicate zero days would fill a limit of 10 before deduplication and
+	// push every other story out.
+	selected, omitted := SelectStories(manyStories(10, 3), 10)
+	if len(selected) != 4 || omitted != 0 {
+		t.Fatalf("selected=%d omitted=%d", len(selected), omitted)
+	}
+	if !selected[0].ZeroDay {
+		t.Fatal("zero day must stay first")
+	}
+}
+
+func TestSelectStoriesReportsOverflowAndKeepsZeroDaysFirst(t *testing.T) {
+	selected, omitted := SelectStories(manyStories(1, 12), 10)
+	if len(selected) != 10 || omitted != 3 || !selected[0].ZeroDay {
+		t.Fatalf("selected=%d omitted=%d", len(selected), omitted)
+	}
+	settings := Settings{TimeZone: "UTC", MinimumRisk: "Medium"}
+	now := time.Date(2026, 12, 1, 15, 0, 0, 0, time.UTC)
+	message, err := RenderOmitted(selected, settings, now, omitted)
+	if err != nil || !strings.Contains(message.Text, "3 more matching stories were not shown.") {
+		t.Fatalf("err=%v text=%q", err, message.Text)
+	}
+	slack, err := RenderSlackOmitted(selected, settings, now, omitted)
+	if err != nil || !strings.Contains(slack, "3 more matching stories were not shown.") {
+		t.Fatalf("err=%v slack=%q", err, slack)
+	}
+}

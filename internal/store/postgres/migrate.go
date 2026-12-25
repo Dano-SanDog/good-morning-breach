@@ -103,6 +103,9 @@ var nvdProductLabelsMigration string
 //go:embed migrations/031_zero_day_alerts.sql
 var zeroDayAlertsMigration string
 
+//go:embed migrations/032_zero_day_flagged_at.sql
+var zeroDayFlaggedAtMigration string
+
 const migrationLockID int64 = 0x47424d
 
 type migration struct {
@@ -142,6 +145,7 @@ var migrations = []migration{
 	{version: 29, sql: nydfsIndustryLettersMigration},
 	{version: 30, sql: nvdProductLabelsMigration},
 	{version: 31, sql: zeroDayAlertsMigration},
+	{version: 32, sql: zeroDayFlaggedAtMigration},
 }
 
 // checkSchemaNotNewer refuses a database migrated by a newer binary (fail closed).

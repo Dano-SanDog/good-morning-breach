@@ -151,7 +151,7 @@ func TestChannelFailureDoesNotStopOthers(t *testing.T) {
 	if store.causes[0] != "Slack returned HTTP 500" {
 		t.Fatalf("cause = %q", store.causes[0])
 	}
-	if len(store.limits) != 2 || store.limits[0] != 10 || store.limits[1] != 10 {
+	if len(store.limits) != 2 || store.limits[0] != candidateLimit || store.limits[1] != candidateLimit {
 		t.Fatalf("limits = %v", store.limits)
 	}
 }

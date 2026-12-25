@@ -119,7 +119,8 @@ func (s *AlertStore) StoriesForAlert(ctx context.Context, risks []string, since,
 		JOIN data_sources ON data_sources.id = story_sources.source_id
 		JOIN story_categories ON story_categories.story_id = stories.id
 		JOIN categories ON categories.id = story_categories.category_id
-		WHERE stories.created_at > $1 AND stories.created_at <= $2 AND (stories.risk = ANY($3) OR stories.zero_day)
+		WHERE (stories.created_at > $1 AND stories.created_at <= $2 AND stories.risk = ANY($3))
+			OR (stories.zero_day AND stories.zero_day_at > $1 AND stories.zero_day_at <= $2)
 		GROUP BY stories.id
 		ORDER BY stories.zero_day DESC, CASE stories.risk
 			WHEN 'Critical' THEN 0 WHEN 'High' THEN 1 WHEN 'Medium' THEN 2 WHEN 'Low' THEN 3 ELSE 4

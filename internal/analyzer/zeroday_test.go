@@ -37,3 +37,10 @@ func TestAnalyzeStoryFlagsZeroDayWithHighRisk(t *testing.T) {
 		t.Fatal("ordinary story flagged as zero-day")
 	}
 }
+
+func TestZeroDayHintPromotesRiskAndCategory(t *testing.T) {
+	result := AnalyzeStory(newTestIndex(t), Input{Title: "Stable Channel Update for Desktop", ZeroDayHint: true})
+	if !result.ZeroDay || riskRank(result.Risk) > riskRank(RiskHigh) || !hasCategory(result.Categories, "exploited-vulnerability") {
+		t.Fatalf("hint not applied: zero-day=%v risk=%s categories=%v", result.ZeroDay, result.Risk, result.Categories)
+	}
+}

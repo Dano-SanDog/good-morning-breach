@@ -252,13 +252,17 @@ func (s *Store) CompleteCollection(ctx context.Context, source ingest.Source, ru
 
 func (s *Store) saveStoryAnalysis(ctx context.Context, tx pgx.Tx, storyID int64, title string) error {
 	var formats []string
+	var zeroDayHint bool
+	if err := tx.QueryRow(ctx, `SELECT zero_day_hint FROM stories WHERE id = $1`, storyID).Scan(&zeroDayHint); err != nil {
+		return fmt.Errorf("read story zero-day hint: %w", err)
+	}
 	if err := tx.QueryRow(ctx, `SELECT COALESCE(array_agg(DISTINCT data_sources.format), '{}')
 		FROM story_sources
 		JOIN data_sources ON data_sources.id = story_sources.source_id
 		WHERE story_sources.story_id = $1`, storyID).Scan(&formats); err != nil {
 		return fmt.Errorf("read story source formats: %w", err)
 	}
-	analysis := analyzer.AnalyzeStory(s.attackIndex, analyzer.Input{Title: title, SourceFormats: formats})
+	analysis := analyzer.AnalyzeStory(s.attackIndex, analyzer.Input{Title: title, SourceFormats: formats, ZeroDayHint: zeroDayHint})
 
 	if _, err := tx.Exec(ctx, `DELETE FROM story_categories WHERE story_id = $1`, storyID); err != nil {
 		return fmt.Errorf("replace story categories: %w", err)
@@ -320,7 +324,9 @@ func (s *Store) saveStoryAnalysis(ctx context.Context, tx pgx.Tx, storyID int64,
 	tag, err := tx.Exec(ctx, `UPDATE stories SET
 		risk = $2, sentiment = $3, analysis_version = $4,
 		analysis_engine = $5, analysis_confidence = $6,
-		zero_day = $7 OR zero_day_hint, updated_at = clock_timestamp()
+		zero_day = $7,
+		zero_day_at = CASE WHEN $7 THEN COALESCE(zero_day_at, clock_timestamp()) ELSE zero_day_at END,
+		updated_at = clock_timestamp()
 		WHERE id = $1`, storyID, analysis.Risk, analysis.Sentiment, currentAnalysisVersion,
 		string(analysis.Engine), analysis.Confidence, analysis.ZeroDay)
 	if err != nil {

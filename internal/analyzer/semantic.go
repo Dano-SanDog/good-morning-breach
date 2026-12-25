@@ -29,6 +29,9 @@ var cvePattern = regexp.MustCompile(`(?i)\bCVE-[0-9]{4}-[0-9]{4,7}\b`)
 type Input struct {
 	Title         string
 	SourceFormats []string
+	// ZeroDayHint is a transient source-side exploitation signal (see
+	// FR-4.21) that is stronger than the headline cues.
+	ZeroDayHint bool
 }
 
 type weightedCue struct {

@@ -1,6 +1,46 @@
 package alerting
 
-import "fmt"
+import (
+	"context"
+	"fmt"
+)
+
+// candidateLimit bounds how many eligible stories the store returns before the
+// alert deduplicates and limits them.
+const candidateLimit = 500
+
+type omittedKey struct{}
+
+// withOmitted tells the channels how many eligible stories did not fit.
+func withOmitted(ctx context.Context, omitted int) context.Context {
+	return context.WithValue(ctx, omittedKey{}, omitted)
+}
+
+func omittedFrom(ctx context.Context) int {
+	omitted, _ := ctx.Value(omittedKey{}).(int)
+	return omitted
+}
+
+func omittedNote(omitted int) string {
+	switch {
+	case omitted <= 0:
+		return ""
+	case omitted == 1:
+		return "1 more matching story was not shown."
+	}
+	return fmt.Sprintf("%d more matching stories were not shown.", omitted)
+}
+
+// SelectStories orders and deduplicates candidates before applying the limit,
+// so a duplicate zero day never takes a slot from another story. Zero days stay
+// first. It returns the stories to show and how many were left out by the limit.
+func SelectStories(candidates []Story, limit int) ([]Story, int) {
+	ordered, _ := OrderZeroDays(candidates)
+	if limit > 0 && len(ordered) > limit {
+		return ordered[:limit], len(ordered) - limit
+	}
+	return ordered, 0
+}
 
 // OrderZeroDays moves zero-day stories to the front and keeps each group in its
 // given order. Zero days that name a CVE already shown by an earlier zero day
