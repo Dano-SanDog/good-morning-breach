@@ -62,7 +62,7 @@ func (c *SlackChannel) Deliver(ctx context.Context, r Recipient, stories []Story
 	if err != nil {
 		return &DeliveryError{Cause: "saved Slack webhook could not be read"}
 	}
-	text, err := RenderSlack(stories, r.Settings, now)
+	text, err := RenderSlackOmitted(stories, r.Settings, now, omittedFrom(ctx))
 	if err != nil {
 		return err
 	}
@@ -131,6 +131,12 @@ func slackLink(rawURL, label string) string {
 
 // RenderSlack builds the Slack alert from already rights-gated stories.
 func RenderSlack(stories []Story, settings Settings, now time.Time) (string, error) {
+	return RenderSlackOmitted(stories, settings, now, 0)
+}
+
+// RenderSlackOmitted is RenderSlack with a note that omitted more eligible
+// stories did not fit the limit.
+func RenderSlackOmitted(stories []Story, settings Settings, now time.Time, omitted int) (string, error) {
 	stories, zeroDays := OrderZeroDays(stories)
 	location, err := time.LoadLocation(settings.TimeZone)
 	if err != nil {
@@ -153,6 +159,9 @@ func RenderSlack(stories []Story, settings Settings, now time.Time) (string, err
 	}
 	fmt.Fprintf(&out, "%d new %s at or above %s, highest risk first.\n",
 		len(stories), noun, slackText(settings.MinimumRisk, 20))
+	if note := omittedNote(omitted); note != "" {
+		out.WriteString(note + "\n")
+	}
 	anyTechniques := false
 	for index, story := range stories {
 		if title := sectionTitle(index, zeroDays); title != "" {

@@ -39,7 +39,7 @@ func IsZeroDay(title string, sourceFormats []string) bool {
 // applyZeroDay flags a zero-day and raises its risk to at least High, so a
 // zero-day is never hidden by a default minimum risk of Medium.
 func applyZeroDay(result *Result, input Input) {
-	if !IsZeroDay(input.Title, input.SourceFormats) {
+	if !input.ZeroDayHint && !IsZeroDay(input.Title, input.SourceFormats) {
 		return
 	}
 	result.ZeroDay = true

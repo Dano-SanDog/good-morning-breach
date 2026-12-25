@@ -161,6 +161,12 @@ var htmlTemplate = template.Must(template.New("alert").Parse(`<!doctype html>
 
 // Render builds the alert from already filtered, sorted, and rights-gated stories.
 func Render(stories []Story, settings Settings, now time.Time) (Message, error) {
+	return RenderOmitted(stories, settings, now, 0)
+}
+
+// RenderOmitted is Render with a note that omitted more eligible stories did
+// not fit the limit.
+func RenderOmitted(stories []Story, settings Settings, now time.Time, omitted int) (Message, error) {
 	stories, zeroDays := OrderZeroDays(stories)
 	location, err := time.LoadLocation(settings.TimeZone)
 	if err != nil {
@@ -184,6 +190,9 @@ func Render(stories []Story, settings Settings, now time.Time) (Message, error) 
 		if zeroDays > 0 {
 			subject = fmt.Sprintf("Good Morning Breach: %d zero-day, %d %s", zeroDays, len(stories), noun)
 			heading = fmt.Sprintf("%d new %s. Zero days are always shown; other stories are at or above %s, highest risk first.", len(stories), noun, settings.MinimumRisk)
+		}
+		if note := omittedNote(omitted); note != "" {
+			heading += " " + note
 		}
 	}
 

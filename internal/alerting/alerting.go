@@ -150,7 +150,7 @@ func (*EmailChannel) Name() string             { return ChannelEmail }
 func (*EmailChannel) Enabled(r Recipient) bool { return r.Contacts.EmailEnabled && r.Email != "" }
 func (*EmailChannel) StoryLimit() int          { return MaxStories }
 func (c *EmailChannel) Deliver(ctx context.Context, r Recipient, stories []Story, now time.Time) error {
-	message, err := Render(stories, r.Settings, now)
+	message, err := RenderOmitted(stories, r.Settings, now, omittedFrom(ctx))
 	if err != nil {
 		return err
 	}
@@ -168,7 +168,7 @@ func (c *additionalEmailChannel) Enabled(r Recipient) bool {
 }
 func (*additionalEmailChannel) StoryLimit() int { return MaxStories }
 func (c *additionalEmailChannel) Deliver(ctx context.Context, r Recipient, stories []Story, now time.Time) error {
-	message, err := Render(stories, r.Settings, now)
+	message, err := RenderOmitted(stories, r.Settings, now, omittedFrom(ctx))
 	if err != nil {
 		return err
 	}
@@ -316,12 +316,19 @@ func (s *Service) deliver(ctx context.Context, channel Channel, recipient Recipi
 		}
 	}
 
-	stories, err := s.store.StoriesForAlert(ctx, RisksAtOrAbove(recipient.Settings.MinimumRisk), since, now, channel.StoryLimit())
+	stories, err := s.store.StoriesForAlert(ctx, RisksAtOrAbove(recipient.Settings.MinimumRisk), since, now, candidateLimit)
 	if err != nil {
 		fail("could not select stories", err)
 		return
 	}
-	sendCtx, cancel := context.WithTimeout(ctx, sendTimeout)
+	capped := len(stories) >= candidateLimit
+	stories, omitted := SelectStories(stories, channel.StoryLimit())
+	if omitted > 0 || capped {
+		slog.Warn("morning alert omitted stories over the limit",
+			"event", "alert_delivery", "account_id", recipient.AccountID, "channel", name,
+			"shown", len(stories), "omitted", omitted, "candidates_capped", capped)
+	}
+	sendCtx, cancel := context.WithTimeout(withOmitted(ctx, omitted), sendTimeout)
 	defer cancel()
 	attemptedAt = time.Now()
 	if err := channel.Deliver(sendCtx, recipient, stories, attemptedAt); err != nil {
